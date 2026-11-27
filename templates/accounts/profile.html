@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% load i18n %}
+{% block content %}
+<section class="card profile">
+  <img src="{{ profile.image_url }}" alt="" width="120" height="120" class="avatar">
+  <h1>{{ profile.display_name }}</h1>
+  <p>{{ profile.email }}</p>
+  {% if profile.description %}<p>{{ profile.description|linebreaksbr }}</p>{% endif %}
+  <p class="actions">
+    <a href="{% url 'accounts:profile_edit' %}">{% translate "Editar perfil" %}</a>
+    <a href="{% url 'accounts:password_change' %}">{% translate "Alterar senha" %}</a>
+    <a href="{% url 'accounts:delete_account' %}" class="danger">{% translate "Excluir conta" %}</a>
+  </p>
+</section>
+{% endblock %}

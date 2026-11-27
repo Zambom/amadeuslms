@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% load i18n %}
+{% block content %}
+<h1>{% blocktranslate with name=user.display_name %}Olá, {{ name }}!{% endblocktranslate %}</h1>
+<p>{% translate "Bem-vindo ao Amadeus LMS. Os módulos acadêmicos estão em reconstrução." %}</p>
+{% endblock %}

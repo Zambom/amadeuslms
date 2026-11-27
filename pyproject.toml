@@ -1,0 +1,56 @@
+[project]
+name = "amadeuslms"
+version = "2.0.0.dev0"
+description = "Amadeus LMS - sistema de gestão de aprendizagem com foco em analytics, usabilidade e desempenho."
+readme = "README.md"
+license = "GPL-2.0-only"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "django>=5.2.19,<5.3",
+    "django-environ>=0.14",
+    "djangorestframework>=3.18",
+    "drf-spectacular>=0.30",
+    "django-filter>=26.2",
+    "django-htmx>=1.29",
+    "whitenoise>=6.12",
+    "gunicorn>=27.0",
+    "psycopg[binary]>=3.3",
+    "pillow>=13.0",
+    "redis>=8.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2",
+    "pytest-django>=4.14",
+    "pytest-cov>=6.0",
+    "factory-boy>=3.3",
+    "ruff>=0.17",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["tests.py", "test_*.py"]
+addopts = "--strict-markers -q"
+filterwarnings = ["ignore:No directory at:UserWarning"]
+
+[tool.coverage.run]
+source = ["amadeus"]
+omit = ["*/migrations/*", "*/tests/*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DJ", "S", "SIM", "RUF"]
+ignore = ["RUF012", "E501"]  # comprimento de linha fica a cargo do formatter
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106"]
+"config/settings.py" = ["S105"]
+"conftest.py" = ["S105"]

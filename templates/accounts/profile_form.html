@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% load i18n %}
+{% block content %}
+<section class="card">
+  <h1>{% translate "Editar perfil" %}</h1>
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}
+    {% include "_form.html" %}
+    <button type="submit">{% translate "Salvar" %}</button>
+    <a href="{% url 'accounts:profile' %}">{% translate "Cancelar" %}</a>
+  </form>
+</section>
+{% endblock %}

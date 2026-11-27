@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% load i18n %}
+{% block content %}
+<section class="card">
+  <h1>{% translate "Excluir conta" %}</h1>
+  {% if blockers %}
+    <div class="alert alert-error">
+      <p>{% translate "Sua conta não pode ser excluída porque você:" %}</p>
+      <ul>{% for reason in blockers %}<li>{{ reason }}</li>{% endfor %}</ul>
+    </div>
+    <a href="{% url 'accounts:profile' %}">{% translate "Voltar" %}</a>
+  {% else %}
+    <p>{% translate "Esta ação é permanente." %}</p>
+    <form method="post">{% csrf_token %}
+      {% include "_form.html" %}
+      <button type="submit" class="danger">{% translate "Excluir minha conta" %}</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

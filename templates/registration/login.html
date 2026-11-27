@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% load i18n %}
+{% block main_class %}auth{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Amadeus LMS</h1>
+  <form method="post">{% csrf_token %}
+    {% include "_form.html" %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit">{% translate "Entrar" %}</button>
+  </form>
+  <p><a href="{% url 'accounts:password_reset' %}">{% translate "Esqueci minha senha" %}</a></p>
+  {% if system_settings.allow_signup %}
+    <p><a href="{% url 'accounts:signup' %}">{% translate "Criar conta" %}</a></p>
+  {% endif %}
+</section>
+{% endblock %}

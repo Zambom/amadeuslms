@@ -1,0 +1,34 @@
+{% load static i18n %}<!DOCTYPE html>
+{% get_current_language as LANGUAGE_CODE %}
+<html lang="{{ LANGUAGE_CODE }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Amadeus LMS{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'js/htmx.min.js' %}" defer></script>
+</head>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  {% if user.is_authenticated %}
+  <header class="topbar">
+    <a class="brand" href="{% url 'core:home' %}">Amadeus LMS</a>
+    <nav>
+      <a href="{% url 'accounts:profile' %}">{{ user.display_name }}</a>
+      {% if user.is_staff %}<a href="{% url 'admin:index' %}">{% translate "Administração" %}</a>{% endif %}
+      <form method="post" action="{% url 'accounts:logout' %}" class="inline">{% csrf_token %}
+        <button type="submit" class="link">{% translate "Sair" %}</button>
+      </form>
+    </nav>
+  </header>
+  {% endif %}
+  <main class="{% block main_class %}container{% endblock %}">
+    {% if system_settings.maintenance_mode and user.is_staff %}
+      <div class="alert alert-warning">{% translate "O sistema está em modo manutenção: somente administradores conseguem entrar." %}</div>
+    {% endif %}
+    {% for message in messages %}
+      <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

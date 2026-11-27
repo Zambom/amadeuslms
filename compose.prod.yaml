@@ -1,0 +1,18 @@
+# Sobrescritas de produção. Exige .env com DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS
+# e POSTGRES_PASSWORD definidos (veja .env.example).
+services:
+  web:
+    build:
+      target: prod
+    image: amadeuslms:latest
+    restart: unless-stopped
+    environment:
+      DJANGO_DEBUG: 0
+    volumes: !override
+      - media:/app/media
+  db:
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+  redis:
+    restart: unless-stopped
