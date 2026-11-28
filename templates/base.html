@@ -31,5 +31,6 @@
     {% endfor %}
     {% block content %}{% endblock %}
   </main>
+  {% if user.is_authenticated %}{% include "accounts/_session_timeout.html" %}{% endif %}
 </body>
 </html>

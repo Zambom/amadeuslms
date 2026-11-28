@@ -30,3 +30,21 @@ register(
     default=False,
     label=_("Permitir que usuários alterem o nome social"),
 )
+# v1: SESSION_SECURITY_EXPIRE_AFTER = 3600 s (docs/legado/01-nucleo-usuarios.md, regra 20).
+register(
+    "accounts.session_idle_timeout",
+    forms.IntegerField(min_value=5, max_value=1440),
+    default=60,
+    label=_("Encerrar a sessão após (minutos sem atividade)"),
+    help_text=_("Limitado pela variável de ambiente SESSION_COOKIE_AGE."),
+)
+# v1: SESSION_SECURITY_WARN_AFTER = 3300 s, ou seja, aviso 5 min antes da expiração.
+register(
+    "accounts.session_warning_before",
+    forms.IntegerField(min_value=1, max_value=60),
+    default=5,
+    label=_("Avisar antes da expiração (minutos)"),
+    help_text=_(
+        "Precisa ser menor que o tempo de inatividade; se não for, o aviso aparece 1 minuto antes."
+    ),
+)

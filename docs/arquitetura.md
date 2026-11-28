@@ -111,7 +111,8 @@ Eventos registrados hoje:
 | Evento | Quando | Contexto |
 |---|---|---|
 | `user/access/system` | login web e emissão de token da API | `channel` |
-| `user/logout/system` | logout | `channel` |
+| `user/logout/system` | logout voluntário | `channel` |
+| `user/session_expired/system` | sessão encerrada por inatividade (ver [Sessão](#sessão-e-expiração-por-inatividade)) | `last_activity`, `expired_at`, `idle_timeout_minutes` |
 | `user/signup/user` | auto-cadastro | `user_*` |
 | `user/edit_profile/user` | edição do perfil (tela e `/users/me/`) | `channel`, `fields` |
 | `user/change_password/user` | troca de senha logado | `channel` |
@@ -121,6 +122,33 @@ Eventos registrados hoje:
 | `user/delete/user` | tentativa de exclusão pelo admin | `user_*`, `dependencies` |
 | `user/make_support/user` | admin designa o suporte | `user_*` |
 | `core/update/settings` | alteração de configurações do sistema | `changes` (`old`/`new` por chave) |
+
+## Sessão e expiração por inatividade
+
+Regra de negócio da v1 (inventário 01, regras 14 e 20), antes feita pelo
+`django-session-security`, agora sem dependência externa.
+
+- **Servidor** (`amadeus/accounts/session.py`): o `SessionIdleMiddleware` guarda na
+  sessão o horário da última atividade e, quando o prazo passa, grava
+  `user/session_expired/system`, encerra a sessão (sem disparar `user_logged_out`, para
+  não contar também como logout) e manda para o login com aviso. Só atua em sessões
+  do navegador; chamadas com token da API não passam por ele.
+- **Rotas**: `GET /contas/sessao/estado/` devolve o tempo restante e **não** conta como
+  atividade; `POST /contas/sessao/renovar/` renova. Sem sessão válida, as duas
+  respondem 401 com `expired` e `login_url`.
+- **Página** (`static/js/session-timeout.js`, incluído no layout para usuários logados):
+  na hora do aviso confirma o tempo no servidor (outra aba pode ter renovado), mostra
+  o modal com contagem regressiva e os botões "Continuar conectado" e "Sair", e vai
+  para o login quando o servidor encerra a sessão. Teclado, mouse, rolagem e toque
+  contam como atividade (como na v1), informados ao servidor no máximo uma vez por
+  minuto; com o aviso aberto, só os botões contam. Esc equivale a continuar.
+- **Tempos**: configurações `accounts.session_idle_timeout` (padrão 60 min) e
+  `accounts.session_warning_before` (padrão 5 min), iguais à v1. O tempo efetivo é
+  limitado por `SESSION_COOKIE_AGE` (teto absoluto, padrão 24 h). A sessão termina ao
+  fechar o navegador (`SESSION_EXPIRE_AT_BROWSER_CLOSE`, padrão ligado).
+- **Limite conhecido**: quem fecha a aba e não volta só tem a expiração registrada
+  quando acessar de novo (com `expired_at` correto). Uma tarefa agendada na etapa 6
+  vai registrar as sessões vencidas que ninguém reabriu.
 
 ## Papéis e permissões
 

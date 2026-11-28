@@ -20,7 +20,7 @@ v1 é restaurado.
 | 9 | Excluir a própria conta não pedia senha (regra 29) | Exige confirmação de senha | Segurança | Pendente |
 | 10 | Modo manutenção bloqueava apenas login web (regra 9) | Bloqueia também a emissão de token da API (resposta 503) | Consistência | Pendente |
 | 11 | Mensagens em inglês traduzidas por arquivos `.po` | Textos-fonte em português; inglês via tradução | Idioma principal do produto | Pendente |
-| 12 | Expiração de sessão com aviso por `django-session-security`: aviso após 3300 s de inatividade, expiração após 3600 s, encerramento ao fechar o navegador (regra 20) | Recusado em 28/11/2026: o aviso em tela antes da expiração é regra de negócio. Será reimplementado sem a biblioteca (middleware próprio + aviso em tela) | Manter a regra da v1 | Recusado |
+| 12 | Expiração de sessão com aviso por `django-session-security`: aviso após 3300 s de inatividade, expiração após 3600 s, encerramento ao fechar o navegador (regra 20) | Mantida a regra da v1, sem a biblioteca: middleware próprio + aviso em tela, com os mesmos tempos (agora ajustáveis em Configurações) e encerramento ao fechar o navegador | A proposta de expirar sem aviso foi recusada: o aviso é regra de negócio | Recusado em 28/11/2026; regra da v1 restaurada |
 
 ## Etapa 2 - Auditoria (log de ações)
 
@@ -33,7 +33,7 @@ Inventário 05, app `log`, e inventário 01, regras de log de `users`.
 | 20 | API `/logs/` permitia a qualquer usuário autenticado listar, criar, alterar e apagar logs (regra 9) | `/api/v1/audit-logs/` só leitura e só para administradores | Segurança | Aprovado em 28/11/2026 |
 | 21 | Gravar um log de recurso marcava pendências como cumpridas, com bugs de `NameError` e `MultipleObjectsReturned` (regras 6 a 8) | O registro não tem efeito colateral; a conclusão de pendências vira regra explícita na etapa 6 | Separar auditoria de regra de negócio | Aprovado em 28/11/2026 |
 | 22 | Eventos sem usuário (cron de notificações) eram atribuídos ao primeiro usuário do banco (05, `notifications` regra 6) | Eventos de sistema ficam sem usuário | Corrige atribuição falsa | Aprovado em 28/11/2026 |
-| 23 | Expiração de sessão gravava `user/logout/system` com `condition=session_expire` (01, regra 14) | Evento próprio `user/session_expired/system`, gravado pelo fluxo de expiração que substitui o item 12 | Distingue logout voluntário de expiração | Aprovado em 28/11/2026 (desenho do fluxo pendente) |
+| 23 | Expiração de sessão gravava `user/logout/system` com `condition=session_expire` (01, regra 14) | Evento próprio `user/session_expired/system`, gravado pelo fluxo de expiração que substitui o item 12 | Distingue logout voluntário de expiração | Aprovado em 28/11/2026 |
 | 24 | Usuário identificado por texto (`user`, `user_id` sem FK, `user_email`) | Chave estrangeira com `SET_NULL`, mais cópia do e-mail e do nome; o histórico continua após a exclusão do usuário | Integridade e consultas por usuário | Aprovado em 28/11/2026 |
 | 25 | Logs guardados para sempre | Continua o padrão (`audit.retention_days = 0`); o admin pode definir um prazo, aplicado pelo comando `purge_audit_logs` | Controle de volume e de dados pessoais | Aprovado em 28/11/2026 |
 

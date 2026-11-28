@@ -11,6 +11,8 @@ urlpatterns = [
     path("perfil/", views.ProfileView.as_view(), name="profile"),
     path("perfil/editar/", views.ProfileEditView.as_view(), name="profile_edit"),
     path("perfil/excluir/", views.DeleteAccountView.as_view(), name="delete_account"),
+    path("sessao/estado/", views.session_status, name="session_status"),
+    path("sessao/renovar/", views.session_renew, name="session_renew"),
     path("senha/alterar/", views.PasswordChangeView.as_view(), name="password_change"),
     path(
         "senha/recuperar/",

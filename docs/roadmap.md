@@ -9,7 +9,7 @@ documentação. Mudanças de comportamento em relação à v1 são listadas em
 |---|---|---|---|
 | 0 | Inventário de regras da v1 | todos | Concluída |
 | 1 | Fundação: Django 5.2, Docker Compose, PostgreSQL, Redis, CI, usuários, login, perfil, configurações do sistema (catálogo chave-valor), API de usuários e de configurações | 01 | Concluída |
-| 2 | Auditoria (log de ações) no PostgreSQL, com colunas indexadas para analytics | 05 (log) | Concluída |
+| 2 | Auditoria (log de ações) no PostgreSQL, com colunas indexadas para analytics; aviso e expiração de sessão por inatividade | 05 (log), 01 | Concluída |
 | 3 | Papéis e permissões: catálogo de permissões por app, papéis configuráveis com escopo (sistema, categoria, disciplina), vínculos, papéis padrão da v1 (Administrador, Suporte, Coordenador, Professor, Estudante), telas e API de papéis e vínculos. Desenho em [arquitetura.md](arquitetura.md#papéis-e-permissões) | 01, 02 | A fazer |
 | 4 | Estrutura acadêmica: categorias, disciplinas (inscrição, replicação), grupos de estudo, tópicos, notícias; registra as permissões e os escopos `category` e `subject` | 02 | A fazer |
 | 5 | Recursos de conteúdo: arquivo, link, PDF, página web, YouTube, webconferência, H5P | 03 | A fazer |
@@ -22,8 +22,6 @@ documentação. Mudanças de comportamento em relação à v1 são listadas em
 
 Pendências conhecidas, que dependem de etapas posteriores:
 
-- Aviso de sessão prestes a expirar e evento `user/session_expired/system` (itens 12 e 23
-  de `mudancas-de-comportamento.md`): desenho em discussão, a entregar antes da etapa 3.
 - Bloqueio de exclusão por vínculo: passa a valer para qualquer vínculo de papel,
   verificado em `amadeus/accounts/services_deletion.py` (etapa 3).
 - Troca de `is_staff`/`is_support` pelos papéis Administrador e Suporte, incluindo
@@ -39,4 +37,6 @@ Pendências conhecidas, que dependem de etapas posteriores:
 - Conclusão automática de pendências (na v1, efeito colateral do log): regra explícita
   na etapa 6.
 - Agendamento diário do `purge_audit_logs`: etapa 6. Até lá, por cron no servidor.
+- Registro de `user/session_expired/system` para sessões vencidas que o usuário não
+  reabriu (tarefa agendada sobre a tabela de sessões): etapa 6.
 - Tela de consulta dos registros e indicadores: etapa 9.
