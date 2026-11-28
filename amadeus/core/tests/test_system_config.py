@@ -30,6 +30,7 @@ class TestCatalog:
         assert system_config.all_values() == {
             "core.maintenance_mode": False,  # v1: maintence=False
             "accounts.allow_signup": True,  # v1: allow_register=False
+            "audit.retention_days": 0,  # v1: logs guardados para sempre
             "accounts.allow_email_change": False,  # v1: deny_email_change=True
             "accounts.allow_social_name_change": False,  # v1: deny_socialname_change=True
         }
@@ -125,7 +126,9 @@ class TestWebPage:
         assert page.status_code == 200
         assert "Permitir auto-cadastro de usuários" in page.content.decode()
         # Checkbox desmarcado = ausente no POST; mantém os outros como estão.
-        response = client.post(self.url, {"core__maintenance_mode": "on"})
+        response = client.post(
+            self.url, {"core__maintenance_mode": "on", "audit__retention_days": "0"}
+        )
         assert response.status_code == 302
         assert system_config.get("core.maintenance_mode") is True
         assert system_config.get("accounts.allow_signup") is False
@@ -133,7 +136,10 @@ class TestWebPage:
 
     def test_unchanged_values_are_not_written(self, client, admin_user):
         client.force_login(admin_user)
-        client.post(self.url, {"accounts__allow_signup": "on"})
+        response = client.post(
+            self.url, {"accounts__allow_signup": "on", "audit__retention_days": "0"}
+        )
+        assert response.status_code == 302
         assert not Setting.objects.exists()
 
     def test_login_page_hides_signup_link_when_disabled(self, client):

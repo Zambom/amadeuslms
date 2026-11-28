@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     # Amadeus
     "amadeus.core",
     "amadeus.accounts",
+    "amadeus.audit",
 ]
 
 MIDDLEWARE = [

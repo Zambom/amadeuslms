@@ -24,6 +24,7 @@ amadeus/
   core/            catálogo de configurações (system_config), base comum, saúde, permissões base
   access/          (etapa 3) catálogo de permissões, papéis, vínculos e verificação de acesso
   accounts/        usuário (login por e-mail), perfil, senha, API de usuários
+  audit/           registro de ações (auditoria e base dos indicadores), API de consulta, expurgo
 templates/         templates globais (base, login, perfil)
 static/            CSS (com tokens de tema), JS (HTMX), imagens
 docker/            Dockerfile e entrypoint
@@ -76,6 +77,50 @@ Configurações atuais:
 | `accounts.allow_signup` | booleano | `true` | `Security.allow_register` (sentido invertido) |
 | `accounts.allow_email_change` | booleano | `false` | `Security.deny_email_change` (invertido) |
 | `accounts.allow_social_name_change` | booleano | `false` | `Security.deny_socialname_change` (invertido) |
+
+## Registro de ações (auditoria)
+
+Substitui o app `log` da v1 e o espelhamento no Elasticsearch
+(`docs/legado/05-comunicacao-analytics.md`).
+
+- **Modelo**: `audit.ActionLog`, somente inserção. A instância recusa `save()` de um
+  registro existente e `delete()`. Só o expurgo por retenção apaga registros.
+- **Campos**: `created_at`; `actor` (FK com `SET_NULL`) mais cópia de `actor_email` e
+  `actor_name`; `component`, `action` e `resource` (taxonomia da v1); colunas de escopo
+  `category_id`, `subject_id`, `topic_id`, `resource_id` e `resource_type`, sem FK para
+  o registro sobreviver à exclusão do objeto; `context` (JSON) para o restante.
+- **Gravação**: sempre por `amadeus.audit.services.record(...)`. Usa savepoint: uma
+  falha de banco ao gravar vai para o log da aplicação e não derruba a ação do usuário.
+  Se a ação for desfeita, o registro também é.
+- **Sem acoplamento invertido**: o `core` não importa a auditoria. Ele emite o sinal
+  `system_config.settings_changed` (depois do commit, só com o que mudou e com segredos
+  mascarados), e a auditoria escuta. Login e logout vêm dos sinais do Django.
+- **Índices**: `(actor, -created_at)`; `(subject_id, created_at)` e
+  `(category_id, created_at)` parciais; `(resource_type, resource_id, created_at)` para
+  `component = 'resources'`; `(component, action, created_at)`; BRIN em `created_at`.
+  Cobrem as 18 consultas do Elastic mapeadas no inventário 05. Se o volume crescer,
+  o próximo passo é particionar por mês.
+- **Consulta**: API `GET /api/v1/audit-logs/` (admin, paginação por cursor) e Django
+  admin só leitura, sem `COUNT(*)` na listagem.
+- **Retenção**: configuração `audit.retention_days` (0 = para sempre, como na v1) e
+  comando `python manage.py purge_audit_logs [--dry-run]`, que apaga em lotes. O
+  agendamento automático vem na etapa 6; até lá, rode por cron no servidor.
+
+Eventos registrados hoje:
+
+| Evento | Quando | Contexto |
+|---|---|---|
+| `user/access/system` | login web e emissão de token da API | `channel` |
+| `user/logout/system` | logout | `channel` |
+| `user/signup/user` | auto-cadastro | `user_*` |
+| `user/edit_profile/user` | edição do perfil (tela e `/users/me/`) | `channel`, `fields` |
+| `user/change_password/user` | troca de senha logado | `channel` |
+| `user/reset_password/user` | redefinição de senha pelo link do e-mail | `channel` |
+| `user/remove_account/user` | tentativa de excluir a própria conta (senha correta) | `user_*`, `dependencies` |
+| `user/create/user`, `user/update/user` | admin cria ou altera usuário pela API | `user_*`; no update, `fields` e `password_changed` |
+| `user/delete/user` | tentativa de exclusão pelo admin | `user_*`, `dependencies` |
+| `user/make_support/user` | admin designa o suporte | `user_*` |
+| `core/update/settings` | alteração de configurações do sistema | `changes` (`old`/`new` por chave) |
 
 ## Papéis e permissões
 

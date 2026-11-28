@@ -34,6 +34,11 @@ uv run pytest
 - Configurações alteráveis pelo administrador são declaradas em `<app>/sysconfig.py`
   com `amadeus.core.system_config.register(...)` e lidas com `system_config.get("<app>.<nome>")`.
   Não crie modelos de registro único para isso (ver `docs/arquitetura.md`).
+- Ações relevantes do usuário são registradas com `amadeus.audit.services.record(...)`,
+  na view ou no serviço, depois que a ação deu certo. Use a taxonomia
+  `component/action/resource` da v1 e preencha as colunas de escopo (`subject_id`,
+  `category_id`, `topic_id`, `resource_id`, `resource_type`) quando houver; o restante
+  vai em `context`. Nunca coloque senha, token ou outro segredo no contexto.
 - Textos-fonte em português, marcados com `gettext`/`{% translate %}`.
 - Testes com pytest e factory-boy, em `amadeus/<app>/tests/`.
 - Commits no padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/).

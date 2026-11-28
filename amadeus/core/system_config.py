@@ -33,6 +33,7 @@ from django import forms
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.dispatch import Signal
 from django.utils.translation import gettext_lazy as _
 
 logger = logging.getLogger(__name__)
@@ -90,6 +91,17 @@ class SettingDefinition:
 
 
 _registry: dict[str, SettingDefinition] = {}
+
+# Enviado depois do commit de `set_many`, só com as chaves cujo valor mudou.
+# Argumentos: `changes` = {chave: {"old": valor, "new": valor}} e `user`.
+# Valores de campos com widget de senha chegam mascarados ("***").
+settings_changed = Signal()
+
+MASK = "***"
+
+
+def _is_secret(key: str) -> bool:
+    return isinstance(_registry[key].field.widget, forms.PasswordInput)
 
 
 def group_label(group: str) -> str:
@@ -172,12 +184,25 @@ def set_many(changes: Mapping[str, Any], *, user=None) -> dict[str, Any]:
         raise ValidationError(errors)
 
     actor = user if getattr(user, "is_authenticated", False) else None
+    previous = all_values()
+    diff = {
+        key: {
+            "old": MASK if _is_secret(key) else previous[key],
+            "new": MASK if _is_secret(key) else value,
+        }
+        for key, value in cleaned.items()
+        if previous[key] != value
+    }
     with transaction.atomic():
         for key, value in cleaned.items():
             Setting.objects.update_or_create(
                 key=key, defaults={"value": value, "updated_by": actor}
             )
         transaction.on_commit(invalidate_cache)
+        if diff:
+            transaction.on_commit(
+                lambda: settings_changed.send(sender=Setting, changes=diff, user=actor)
+            )
     invalidate_cache()
     return cleaned
 

@@ -8,9 +8,11 @@ from django.utils.translation import gettext_lazy as _
 from django.views import View
 from django.views.generic import CreateView, DetailView, UpdateView
 
+from amadeus.audit.services import record
 from amadeus.core import system_config
 
 from .forms import DeleteAccountForm, LoginForm, ProfileForm, SignupForm
+from .services import audit_target
 from .services_deletion import deletion_blockers
 
 
@@ -35,6 +37,7 @@ class SignupView(CreateView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
+        record("user", "signup", "user", actor=self.object, context=audit_target(self.object))
         messages.success(self.request, _("Usuário cadastrado com sucesso!"))
         return response
 
@@ -56,8 +59,16 @@ class ProfileEditView(LoginRequiredMixin, UpdateView):
         return self.request.user
 
     def form_valid(self, form):
+        response = super().form_valid(form)
+        record(
+            "user",
+            "edit_profile",
+            "user",
+            actor=self.request.user,
+            context={"channel": "web", "fields": sorted(form.changed_data)},
+        )
         messages.success(self.request, _("Perfil atualizado com sucesso!"))
-        return super().form_valid(form)
+        return response
 
 
 class PasswordChangeView(auth_views.PasswordChangeView):
@@ -65,8 +76,19 @@ class PasswordChangeView(auth_views.PasswordChangeView):
     success_url = reverse_lazy("accounts:profile")
 
     def form_valid(self, form):
+        response = super().form_valid(form)
+        record(
+            "user", "change_password", "user", actor=self.request.user, context={"channel": "web"}
+        )
         messages.success(self.request, _("Senha alterada com sucesso!"))
-        return super().form_valid(form)
+        return response
+
+
+class PasswordResetConfirmView(auth_views.PasswordResetConfirmView):
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        record("user", "reset_password", "user", actor=form.user, context={"channel": "web"})
+        return response
 
 
 class DeleteAccountView(LoginRequiredMixin, View):
@@ -78,9 +100,19 @@ class DeleteAccountView(LoginRequiredMixin, View):
     def post(self, request):
         form = DeleteAccountForm(request.user, request.POST)
         blockers = deletion_blockers(request.user)
-        if blockers or not form.is_valid():
+        if not form.is_valid():
             return self._render(form, status=400)
         user = request.user
+        # Legado (01, regra 32): toda tentativa registra `dependencies`.
+        record(
+            "user",
+            "remove_account",
+            "user",
+            actor=user,
+            context={**audit_target(user), "dependencies": bool(blockers)},
+        )
+        if blockers:
+            return self._render(form, status=400)
         logout(request)
         if user.image:
             user.image.delete(save=False)

@@ -13,3 +13,11 @@ def ensure_can_login(user) -> None:
     """
     if system_config.get("core.maintenance_mode") and not user.is_staff:
         raise ValidationError(MAINTENANCE_MESSAGE, code="maintenance")
+
+
+def audit_target(user) -> dict:
+    """Identificação do usuário afetado para o registro de ações.
+
+    Segue o padrão de contexto da v1 (`user_id`, `user_name`, `user_email`).
+    """
+    return {"user_id": user.pk, "user_name": user.display_name, "user_email": user.email}

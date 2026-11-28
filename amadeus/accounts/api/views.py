@@ -11,8 +11,9 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from amadeus.accounts.models import User
-from amadeus.accounts.services import ensure_can_login
+from amadeus.accounts.services import audit_target, ensure_can_login
 from amadeus.accounts.services_deletion import deletion_blockers
+from amadeus.audit.services import record
 from amadeus.core.permissions import IsSystemAdmin
 
 from .serializers import AdminUserSerializer, MeSerializer, TokenRequestSerializer
@@ -42,6 +43,7 @@ class ObtainTokenView(APIView):
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages[0]}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         token, _created = Token.objects.get_or_create(user=user)
+        record("user", "access", "system", actor=user, context={"channel": "api"})
         return Response({"token": token.key})
 
 
@@ -55,9 +57,33 @@ class UserViewSet(viewsets.ModelViewSet):
     ordering_fields = ["first_name", "last_name", "social_name", "email", "date_joined"]
     filterset_fields = ["is_staff", "is_active", "is_support"]
 
+    def perform_create(self, serializer):
+        user = serializer.save()
+        record("user", "create", "user", actor=self.request.user, context=audit_target(user))
+
+    def perform_update(self, serializer):
+        fields = sorted(set(serializer.validated_data) - {"password"})
+        password_changed = bool(serializer.validated_data.get("password"))
+        user = serializer.save()
+        record(
+            "user",
+            "update",
+            "user",
+            actor=self.request.user,
+            context={**audit_target(user), "fields": fields, "password_changed": password_changed},
+        )
+
     def destroy(self, request, *args, **kwargs):
         user = self.get_object()
         blockers = deletion_blockers(user)
+        # Legado (01, regra 32): toda tentativa registra `dependencies`.
+        record(
+            "user",
+            "delete",
+            "user",
+            actor=request.user,
+            context={**audit_target(user), "dependencies": bool(blockers)},
+        )
         if blockers:
             return Response(
                 {
@@ -89,10 +115,18 @@ class UserViewSet(viewsets.ModelViewSet):
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        record(
+            "user",
+            "edit_profile",
+            "user",
+            actor=request.user,
+            context={"channel": "api", "fields": sorted(serializer.validated_data)},
+        )
         return Response(serializer.data)
 
     @action(detail=True, methods=["post"], url_path="make-support")
     def make_support(self, request, pk=None):
         user = self.get_object()
         user.make_support()
+        record("user", "make_support", "user", actor=request.user, context=audit_target(user))
         return Response(self.get_serializer(user).data)
