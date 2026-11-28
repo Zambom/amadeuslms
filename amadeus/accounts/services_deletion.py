@@ -28,3 +28,34 @@ def _is_admin(user):
 def deletion_blockers(user) -> list[str]:
     """Motivos que impedem a exclusão (lista vazia quando pode excluir)."""
     return [str(reason) for check in _checks if (reason := check(user))]
+
+
+def delete_user(user, *, actor, before_delete: Callable[[], None] | None = None) -> list[str]:
+    """Tenta excluir `user` e registra a tentativa. Devolve os impedimentos (vazio = excluído).
+
+    Legado (01, regra 32): toda tentativa registra `dependencies`. O evento é
+    `user/remove_account/user` quando o próprio usuário se exclui e `user/delete/user`
+    quando é um administrador. `before_delete` roda logo antes da exclusão (a tela
+    encerra a sessão ali, para o logout ser registrado enquanto o usuário existe).
+    """
+    from amadeus.audit.services import record
+
+    from .events import COMPONENT, target
+
+    blockers = deletion_blockers(user)
+    action = "remove_account" if actor.pk == user.pk else "delete"
+    record(
+        COMPONENT,
+        action,
+        "user",
+        actor=actor,
+        context={**target(user), "dependencies": bool(blockers)},
+    )
+    if blockers:
+        return blockers
+    if before_delete:
+        before_delete()
+    if user.image:
+        user.image.delete(save=False)
+    user.delete()
+    return []

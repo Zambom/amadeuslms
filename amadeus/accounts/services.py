@@ -15,9 +15,11 @@ def ensure_can_login(user) -> None:
         raise ValidationError(MAINTENANCE_MESSAGE, code="maintenance")
 
 
-def audit_target(user) -> dict:
-    """Identificação do usuário afetado para o registro de ações.
+def designate_support(user, *, actor):
+    """Define `user` como o único usuário de suporte e registra o evento."""
+    from amadeus.audit.services import record
 
-    Segue o padrão de contexto da v1 (`user_id`, `user_name`, `user_email`).
-    """
-    return {"user_id": user.pk, "user_name": user.display_name, "user_email": user.email}
+    from .events import COMPONENT, target
+
+    user.make_support()
+    record(COMPONENT, "make_support", "user", actor=actor, context=target(user))

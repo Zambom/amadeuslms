@@ -2,7 +2,7 @@ from datetime import timedelta
 
 import pytest
 from django.core.management import call_command
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -216,27 +216,29 @@ class TestApiEvents:
 
 
 class TestSettingsEvents:
-    def test_only_changed_values_are_recorded(self, admin_user, django_capture_on_commit_callbacks):
-        with django_capture_on_commit_callbacks(execute=True):
-            system_config.set_many(
-                {"core.maintenance_mode": True, "accounts.allow_signup": True}, user=admin_user
-            )
+    def test_only_changed_values_are_recorded(self, admin_user):
+        system_config.set_many(
+            {"core.maintenance_mode": True, "accounts.allow_signup": True}, user=admin_user
+        )
         entry = last()
         assert entry.event == "core/update/settings"
         assert entry.actor == admin_user
         assert entry.context == {"changes": {"core.maintenance_mode": {"old": False, "new": True}}}
 
-    def test_nothing_changed_records_nothing(self, admin_user, django_capture_on_commit_callbacks):
-        with django_capture_on_commit_callbacks(execute=True):
-            system_config.set_many({"accounts.allow_signup": True}, user=admin_user)
+    def test_nothing_changed_records_nothing(self, admin_user):
+        system_config.set_many({"accounts.allow_signup": True}, user=admin_user)
         assert events() == []
 
     def test_rolled_back_change_records_nothing(self, admin_user):
-        # Sem commit (transação do teste), o sinal não é enviado.
-        system_config.set_value("core.maintenance_mode", True, user=admin_user)
+        # O registro é gravado na mesma transação: se ela é desfeita, ele some junto.
+        with pytest.raises(RuntimeError), transaction.atomic():
+            system_config.set_value("core.maintenance_mode", True, user=admin_user)
+            assert events() == ["core/update/settings"]
+            raise RuntimeError("desfaz")
         assert events() == []
+        assert system_config.get("core.maintenance_mode") is False
 
-    def test_secret_values_are_masked(self, admin_user, django_capture_on_commit_callbacks):
+    def test_secret_values_are_masked(self, admin_user):
         from django import forms
 
         system_config.register(
@@ -247,8 +249,7 @@ class TestSettingsEvents:
         )
         try:
             system_config.invalidate_cache()
-            with django_capture_on_commit_callbacks(execute=True):
-                system_config.set_value("core.test_secret", "s3nh4", user=admin_user)
+            system_config.set_value("core.test_secret", "s3nh4", user=admin_user)
             assert last().context["changes"]["core.test_secret"] == {"old": "***", "new": "***"}
         finally:
             system_config._registry.pop("core.test_secret")

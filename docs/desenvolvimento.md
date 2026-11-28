@@ -34,11 +34,16 @@ uv run pytest
 - Configurações alteráveis pelo administrador são declaradas em `<app>/sysconfig.py`
   com `amadeus.core.system_config.register(...)` e lidas com `system_config.get("<app>.<nome>")`.
   Não crie modelos de registro único para isso (ver `docs/arquitetura.md`).
-- Ações relevantes do usuário são registradas com `amadeus.audit.services.record(...)`,
-  na view ou no serviço, depois que a ação deu certo. Use a taxonomia
-  `component/action/resource` da v1 e preencha as colunas de escopo (`subject_id`,
-  `category_id`, `topic_id`, `resource_id`, `resource_type`) quando houver; o restante
-  vai em `context`. Nunca coloque senha, token ou outro segredo no contexto.
+- Ações relevantes são registradas pela auditoria, e **não** por `record(...)` solto em
+  views. Mudança de dados com intenção: no serviço ou em `<app>/events.py`. Acesso e
+  uso: `@audited` ou `AuditedViewMixin`. CRUD simples: `registry.register_model`. Use a
+  taxonomia `component/action/resource` da v1 e as colunas de escopo (`subject_id`,
+  `category_id`, `topic_id`, `resource_id`, `resource_type`); o restante vai em
+  `context`. Nunca coloque senha, token ou outro segredo no contexto. Detalhes em
+  `docs/arquitetura.md`, "Como registrar um evento".
+- View da API que altera dados herda `AuditCoverageMixin` e declara `audit_events` (ou
+  `audit_exempt`, com motivo). O teste `amadeus/audit/tests/test_coverage.py` falha se
+  faltar.
 - Textos-fonte em português, marcados com `gettext`/`{% translate %}`.
 - Testes com pytest e factory-boy, em `amadeus/<app>/tests/`.
 - Commits no padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/).

@@ -93,8 +93,8 @@ Substitui o app `log` da v1 e o espelhamento no Elasticsearch
   falha de banco ao gravar vai para o log da aplicação e não derruba a ação do usuário.
   Se a ação for desfeita, o registro também é.
 - **Sem acoplamento invertido**: o `core` não importa a auditoria. Ele emite o sinal
-  `system_config.settings_changed` (depois do commit, só com o que mudou e com segredos
-  mascarados), e a auditoria escuta. Login e logout vêm dos sinais do Django.
+  `system_config.settings_changed` (dentro da transação, para o registro ser desfeito junto
+  se a alteração for desfeita; só com o que mudou e com segredos mascarados), e a auditoria escuta. Login e logout vêm dos sinais do Django.
 - **Índices**: `(actor, -created_at)`; `(subject_id, created_at)` e
   `(category_id, created_at)` parciais; `(resource_type, resource_id, created_at)` para
   `component = 'resources'`; `(component, action, created_at)`; BRIN em `created_at`.
@@ -105,6 +105,32 @@ Substitui o app `log` da v1 e o espelhamento no Elasticsearch
 - **Retenção**: configuração `audit.retention_days` (0 = para sempre, como na v1) e
   comando `python manage.py purge_audit_logs [--dry-run]`, que apaga em lotes. O
   agendamento automático vem na etapa 6; até lá, rode por cron no servidor.
+
+### Como registrar um evento
+
+A gravação é sempre `audit.services.record(...)`, mas **quem chama** depende do tipo de evento:
+
+| Tipo | Como | Exemplo |
+|---|---|---|
+| Mudança de dados com intenção | Dentro do serviço (ou em `<app>/events.py`), nunca na view. Tela e API herdam o mesmo registro | `accounts/events.py`, `services_deletion.delete_user`, `services.designate_support` |
+| Acesso e uso (ver, abrir, assistir) | Declarativo na view: `@audited(...)` ou `AuditedViewMixin` (`audit/decorators.py`), com o escopo extraído dos argumentos da URL | `@audited("resources", "view", "pdf", scope={"subject_id": "subject_id"})` |
+| CRUD de modelo simples, sem regra própria | Adesão explícita por modelo: `registry.register_model(...)` em `<app>/audit.py` (`audit/registry.py`); o usuário vem de `AuditActorMiddleware` | `register_model(Tag, component="tags", resource="tag", fields=["name"])` |
+
+Não usamos middleware que registra toda requisição nem gatilhos no banco: o primeiro
+gera volume sem significado para analytics, e nenhum dos dois sabe a intenção da ação.
+Limite dos sinais de modelo: `queryset.update()` e `bulk_create()` não os disparam.
+
+**Cobertura da API.** Toda view da API que aceita POST, PUT, PATCH ou DELETE herda
+`AuditCoverageMixin` e declara, por ação, o evento em `audit_events` ou o motivo da
+isenção em `audit_exempt` (`audit/coverage.py`). Um teste percorre as rotas de
+`/api/v1/` e falha se alguma rota mutável não declarar nenhum dos dois. Nos testes
+(`AUDIT_ENFORCE_COVERAGE`), uma chamada bem-sucedida que declarou o evento e não o
+gravou também falha. Uma ação que responde com sucesso sem alterar nada chama
+`self.audit_noop()`. Em produção a verificação fica desligada.
+
+**Lacunas conhecidas** (também em `docs/roadmap.md`): o teste cobre a API, não as views
+de tela; alterações feitas pelo Django admin não são registradas (o admin de usuários
+é editável; as configurações e os próprios registros são só leitura).
 
 Eventos registrados hoje:
 

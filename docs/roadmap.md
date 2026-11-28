@@ -40,3 +40,5 @@ Pendências conhecidas, que dependem de etapas posteriores:
 - Registro de `user/session_expired/system` para sessões vencidas que o usuário não
   reabriu (tarefa agendada sobre a tabela de sessões): etapa 6.
 - Tela de consulta dos registros e indicadores: etapa 9.
+- Cobertura de auditoria das views de tela (hoje só a API é verificada por teste) e das
+  alterações feitas pelo Django admin: etapa 3, junto com a tela própria de usuários.

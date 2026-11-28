@@ -10,13 +10,11 @@ from django.views import View
 from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import CreateView, DetailView, UpdateView
 
-from amadeus.audit.services import record
 from amadeus.core import system_config
 
-from . import session
+from . import events, session
 from .forms import DeleteAccountForm, LoginForm, ProfileForm, SignupForm
-from .services import audit_target
-from .services_deletion import deletion_blockers
+from .services_deletion import delete_user, deletion_blockers
 
 
 class LoginView(auth_views.LoginView):
@@ -40,7 +38,7 @@ class SignupView(CreateView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
-        record("user", "signup", "user", actor=self.object, context=audit_target(self.object))
+        events.signed_up(self.object)
         messages.success(self.request, _("Usuário cadastrado com sucesso!"))
         return response
 
@@ -63,13 +61,7 @@ class ProfileEditView(LoginRequiredMixin, UpdateView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
-        record(
-            "user",
-            "edit_profile",
-            "user",
-            actor=self.request.user,
-            context={"channel": "web", "fields": sorted(form.changed_data)},
-        )
+        events.profile_updated(self.request.user, channel="web", fields=form.changed_data)
         messages.success(self.request, _("Perfil atualizado com sucesso!"))
         return response
 
@@ -80,9 +72,7 @@ class PasswordChangeView(auth_views.PasswordChangeView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
-        record(
-            "user", "change_password", "user", actor=self.request.user, context={"channel": "web"}
-        )
+        events.password_changed(self.request.user, channel="web")
         messages.success(self.request, _("Senha alterada com sucesso!"))
         return response
 
@@ -90,7 +80,7 @@ class PasswordChangeView(auth_views.PasswordChangeView):
 class PasswordResetConfirmView(auth_views.PasswordResetConfirmView):
     def form_valid(self, form):
         response = super().form_valid(form)
-        record("user", "reset_password", "user", actor=form.user, context={"channel": "web"})
+        events.password_reset(form.user, channel="web")
         return response
 
 
@@ -102,24 +92,13 @@ class DeleteAccountView(LoginRequiredMixin, View):
 
     def post(self, request):
         form = DeleteAccountForm(request.user, request.POST)
-        blockers = deletion_blockers(request.user)
         if not form.is_valid():
             return self._render(form, status=400)
-        user = request.user
-        # Legado (01, regra 32): toda tentativa registra `dependencies`.
-        record(
-            "user",
-            "remove_account",
-            "user",
-            actor=user,
-            context={**audit_target(user), "dependencies": bool(blockers)},
+        blockers = delete_user(
+            request.user, actor=request.user, before_delete=lambda: logout(request)
         )
         if blockers:
             return self._render(form, status=400)
-        logout(request)
-        if user.image:
-            user.image.delete(save=False)
-        user.delete()
         messages.success(request, _("Sua conta foi excluída."))
         return redirect("accounts:login")
 

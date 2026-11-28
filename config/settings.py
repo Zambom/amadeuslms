@@ -53,6 +53,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "amadeus.audit.middleware.AuditActorMiddleware",
     "amadeus.accounts.session.SessionIdleMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
@@ -192,3 +193,7 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": env("DJANGO_LOG_LEVEL", default="INFO")},
 }
+
+# Auditoria: em testes, toda ação da API que declara um evento precisa gravá-lo
+# (amadeus/audit/coverage.py). Em produção fica desligado.
+AUDIT_ENFORCE_COVERAGE = env.bool("AUDIT_ENFORCE_COVERAGE", default=False)

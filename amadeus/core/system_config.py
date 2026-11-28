@@ -92,7 +92,7 @@ class SettingDefinition:
 
 _registry: dict[str, SettingDefinition] = {}
 
-# Enviado depois do commit de `set_many`, só com as chaves cujo valor mudou.
+# Enviado por `set_many` dentro da transação, só com as chaves cujo valor mudou.
 # Argumentos: `changes` = {chave: {"old": valor, "new": valor}} e `user`.
 # Valores de campos com widget de senha chegam mascarados ("***").
 settings_changed = Signal()
@@ -200,9 +200,9 @@ def set_many(changes: Mapping[str, Any], *, user=None) -> dict[str, Any]:
             )
         transaction.on_commit(invalidate_cache)
         if diff:
-            transaction.on_commit(
-                lambda: settings_changed.send(sender=Setting, changes=diff, user=actor)
-            )
+            # Dentro da transação: quem grava o registro (auditoria) desfaz junto se
+            # a alteração for desfeita.
+            settings_changed.send(sender=Setting, changes=diff, user=actor)
     invalidate_cache()
     return cleaned
 
