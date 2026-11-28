@@ -1,25 +1,71 @@
-from rest_framework import generics, serializers
+from django.core.exceptions import ValidationError
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import serializers, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .models import SystemSettings
+from . import system_config
 from .permissions import IsSystemAdmin
 
 
-class SystemSettingsSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = SystemSettings
-        fields = [
-            "allow_signup",
-            "maintenance_mode",
-            "allow_email_change",
-            "allow_social_name_change",
-        ]
+class SettingSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    group = serializers.CharField()
+    type = serializers.CharField()
+    label = serializers.CharField()
+    help_text = serializers.CharField()
+    choices = serializers.ListField(allow_null=True)
+    default = serializers.JSONField()
+    value = serializers.JSONField()
 
 
-class SystemSettingsView(generics.RetrieveUpdateAPIView):
-    """Leitura e alteração das configurações globais (somente administradores)."""
+def _serialize(definitions):
+    values = system_config.all_values()
+    return [
+        {
+            "key": d.key,
+            "group": d.group,
+            "type": d.type,
+            "label": str(d.label),
+            "help_text": str(d.help_text),
+            "choices": d.choices,
+            "default": d.default,
+            "value": values[d.key],
+        }
+        for d in definitions
+    ]
 
-    serializer_class = SystemSettingsSerializer
+
+class SystemConfigView(APIView):
+    """Configurações do sistema (somente administradores).
+
+    GET lista o catálogo com os valores atuais (filtro opcional `?group=`).
+    PATCH recebe `{"chave": valor, ...}`; tudo é validado antes de gravar
+    e nada é gravado se alguma chave ou valor for inválido.
+    """
+
     permission_classes = [IsSystemAdmin]
 
-    def get_object(self):
-        return SystemSettings.load()
+    @extend_schema(
+        parameters=[OpenApiParameter("group", str, description="Filtra por app (ex.: accounts)")],
+        responses=SettingSerializer(many=True),
+    )
+    def get(self, request):
+        group = request.query_params.get("group") or None
+        return Response(_serialize(system_config.definitions(group)))
+
+    @extend_schema(
+        request={"application/json": {"type": "object", "additionalProperties": True}},
+        responses=SettingSerializer(many=True),
+    )
+    def patch(self, request):
+        if not isinstance(request.data, dict) or not request.data:
+            return Response(
+                {"detail": "Envie um objeto {chave: valor}."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        try:
+            changed = system_config.set_many(request.data, user=request.user)
+        except ValidationError as exc:
+            return Response(exc.message_dict, status=status.HTTP_400_BAD_REQUEST)
+        definitions = [system_config.definition(key) for key in sorted(changed)]
+        return Response(_serialize(definitions))

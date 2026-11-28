@@ -25,4 +25,5 @@ manutenção, só administradores recebem token (demais: 503).
 | GET, POST | `/users/` | admin | Lista/cria usuários. Filtros: `is_staff`, `is_active`, `is_support` |
 | GET, PUT, PATCH, DELETE | `/users/{id}/` | admin | Senha em branco mantém a atual. DELETE devolve 409 se houver vínculos |
 | POST | `/users/{id}/make-support/` | admin | Define o único usuário de suporte |
-| GET, PATCH | `/system-settings/` | admin | Configurações globais |
+| GET | `/settings/` | admin | Catálogo de configurações com valor atual, padrão, tipo e rótulo. Filtro `?group=<app>` |
+| PATCH | `/settings/` | admin | Corpo `{"<app>.<nome>": valor, ...}`. Valida tudo antes; se algo for inválido, devolve 400 e não grava nada |

@@ -1,5 +1,6 @@
-from .models import SystemSettings
+from . import system_config
 
 
 def system_settings(request):
-    return {"system_settings": SystemSettings.load()}
+    """Expõe as configurações aos templates: `{{ config.accounts.allow_signup }}`."""
+    return {"config": system_config.grouped_values()}

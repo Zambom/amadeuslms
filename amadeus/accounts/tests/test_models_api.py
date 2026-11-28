@@ -3,7 +3,7 @@ from django.db import IntegrityError
 from django.urls import reverse
 
 from amadeus.accounts.models import User
-from amadeus.core.models import SystemSettings
+from amadeus.core import system_config
 
 from .factories import UserFactory
 
@@ -59,9 +59,7 @@ class TestTokenAPI:
         assert response.status_code == 400
 
     def test_maintenance_blocks_non_admin(self, api_client, user, password):
-        s = SystemSettings.load()
-        s.maintenance_mode = True
-        s.save()
+        system_config.set_value("core.maintenance_mode", True)
         response = api_client.post(
             self.url, {"email": user.email, "password": password}, format="json"
         )
@@ -138,9 +136,7 @@ class TestMeAPI:
     def test_me_email_change_respects_settings(self, api_client, user):
         api_client.force_authenticate(user)
         assert api_client.patch(self.url, {"email": "n@x.com"}, format="json").status_code == 400
-        s = SystemSettings.load()
-        s.allow_email_change = True
-        s.save()
+        system_config.set_value("accounts.allow_email_change", True)
         assert api_client.patch(self.url, {"email": "n@x.com"}, format="json").status_code == 200
 
     def test_me_upload_image(self, api_client, user, image_factory):

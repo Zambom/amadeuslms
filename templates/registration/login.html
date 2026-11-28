@@ -9,7 +9,7 @@
     <button type="submit">{% translate "Entrar" %}</button>
   </form>
   <p><a href="{% url 'accounts:password_reset' %}">{% translate "Esqueci minha senha" %}</a></p>
-  {% if system_settings.allow_signup %}
+  {% if config.accounts.allow_signup %}
     <p><a href="{% url 'accounts:signup' %}">{% translate "Criar conta" %}</a></p>
   {% endif %}
 </section>

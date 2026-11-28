@@ -3,18 +3,15 @@ from django.core import mail
 from django.urls import reverse
 
 from amadeus.accounts.models import User
-from amadeus.core.models import SystemSettings
+from amadeus.core import system_config
 
 from .factories import UserFactory
 
 pytestmark = pytest.mark.django_db
 
 
-def _set(**fields):
-    s = SystemSettings.load()
-    for k, v in fields.items():
-        setattr(s, k, v)
-    s.save()
+def _set(**changes):
+    system_config.set_many(changes)
 
 
 class TestLogin:
@@ -37,13 +34,13 @@ class TestLogin:
         assert "_auth_user_id" not in client.session
 
     def test_maintenance_blocks_non_admin(self, client, user, password):
-        _set(maintenance_mode=True)
+        _set(**{"core.maintenance_mode": True})
         response = client.post(self.url, {"username": user.email, "password": password})
         assert response.status_code == 200
         assert "Sistema em manutenção" in response.content.decode()
 
     def test_maintenance_allows_admin(self, client, admin_user, password):
-        _set(maintenance_mode=True)
+        _set(**{"core.maintenance_mode": True})
         response = client.post(self.url, {"username": admin_user.email, "password": password})
         assert response.status_code == 302
 
@@ -86,7 +83,7 @@ class TestSignup:
         assert User.objects.filter(email="nova@exemplo.edu.br").exists()
 
     def test_signup_disabled_redirects(self, client):
-        _set(allow_signup=False)
+        _set(**{"accounts.allow_signup": False})
         response = client.get(self.url)
         assert response.status_code == 302
         assert response["Location"] == reverse("accounts:login")
@@ -153,7 +150,7 @@ class TestProfile:
         assert user.description == "Sobre mim"
 
     def test_email_and_social_name_editable_when_allowed(self, client, user):
-        _set(allow_email_change=True, allow_social_name_change=True)
+        _set(**{"accounts.allow_email_change": True, "accounts.allow_social_name_change": True})
         client.force_login(user)
         assert (
             self._post(client, user, email="Novo@X.com", social_name="Nome Social").status_code

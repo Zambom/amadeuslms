@@ -38,3 +38,6 @@ form.inline { display: inline; }
 .alert-error { background: #fbe9e7; color: var(--color-danger); }
 .avatar { border-radius: 50%; object-fit: cover; }
 .profile .actions a { margin-right: 1rem; }
+.settings-group { border: 1px solid #dde2e9; border-radius: var(--radius); margin: 0 0 1.25rem; padding: 1rem; }
+.settings-group legend { font-weight: 600; padding: 0 .4rem; }
+.field-check label { display: flex; align-items: center; gap: .5rem; }

@@ -13,7 +13,6 @@ from rest_framework.views import APIView
 from amadeus.accounts.models import User
 from amadeus.accounts.services import ensure_can_login
 from amadeus.accounts.services_deletion import deletion_blockers
-from amadeus.core.models import SystemSettings
 from amadeus.core.permissions import IsSystemAdmin
 
 from .serializers import AdminUserSerializer, MeSerializer, TokenRequestSerializer
@@ -86,7 +85,7 @@ class UserViewSet(viewsets.ModelViewSet):
             request.user,
             data=request.data,
             partial=True,
-            context={"request": request, "settings": SystemSettings.load()},
+            context={"request": request},
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()

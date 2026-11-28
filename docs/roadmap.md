@@ -8,7 +8,7 @@ documentação. Mudanças de comportamento em relação à v1 são listadas em
 | Etapa | Escopo | Inventário | Status |
 |---|---|---|---|
 | 0 | Inventário de regras da v1 | todos | Concluída |
-| 1 | Fundação: Django 5.2, Docker Compose, PostgreSQL, Redis, CI, usuários, login, perfil, configurações do sistema, API de usuários | 01 | Concluída |
+| 1 | Fundação: Django 5.2, Docker Compose, PostgreSQL, Redis, CI, usuários, login, perfil, configurações do sistema (catálogo chave-valor), API de usuários e de configurações | 01 | Concluída |
 | 2 | Auditoria (log de ações) no PostgreSQL, com colunas indexadas para analytics | 05 (log) | A fazer |
 | 3 | Estrutura acadêmica: categorias, disciplinas (inscrição, replicação), grupos de estudo, tópicos, notícias | 02 | A fazer |
 | 4 | Sistema de permissões: papéis derivados + permissões configuráveis por categoria/disciplina | 01, 02 | A fazer |

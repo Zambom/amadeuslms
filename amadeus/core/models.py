@@ -1,4 +1,4 @@
-from django.core.cache import cache
+from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -13,53 +13,30 @@ class TimeStampedModel(models.Model):
         abstract = True
 
 
-class SystemSettings(models.Model):
-    """Configurações globais do sistema (registro único, id=1).
+class Setting(models.Model):
+    """Valor de uma configuração do sistema (armazenamento chave-valor).
 
-    Substitui o modelo legado `security.Security`. Os nomes dos campos agora
-    descrevem o que é PERMITIDO (o legado usava `allow_register` com o sentido
-    inverso de "não permitir cadastro"). Ver docs/legado/01-nucleo-usuarios.md.
+    Guarda só o que foi alterado em relação ao padrão. Tipo, padrão, rótulo e
+    validação vêm do catálogo declarado em código (`<app>/sysconfig.py`).
+    Leia e grave sempre por `amadeus.core.system_config`, nunca direto no modelo.
     """
 
-    CACHE_KEY = "core:system-settings"
-
-    allow_signup = models.BooleanField(
-        _("permitir auto-cadastro de usuários"),
-        default=True,
-    )
-    maintenance_mode = models.BooleanField(
-        _("modo manutenção"),
-        default=False,
-        help_text=_("Somente administradores conseguem entrar enquanto estiver ativo."),
-    )
-    allow_email_change = models.BooleanField(
-        _("permitir que usuários alterem o e-mail de acesso"),
-        default=False,
-    )
-    allow_social_name_change = models.BooleanField(
-        _("permitir que usuários alterem o nome social"),
-        default=False,
+    key = models.CharField(_("chave"), max_length=100, unique=True)
+    value = models.JSONField(_("valor"))
+    updated_at = models.DateTimeField(_("atualizado em"), auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name=_("atualizado por"),
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
     )
 
     class Meta:
-        verbose_name = _("configurações do sistema")
+        verbose_name = _("configuração do sistema")
         verbose_name_plural = _("configurações do sistema")
+        ordering = ["key"]
 
     def __str__(self):
-        return str(_("Configurações do sistema"))
-
-    def save(self, *args, **kwargs):
-        self.pk = 1
-        super().save(*args, **kwargs)
-        cache.delete(self.CACHE_KEY)
-
-    def delete(self, *args, **kwargs):  # registro único não pode ser removido
-        return (0, {})
-
-    @classmethod
-    def load(cls) -> "SystemSettings":
-        obj = cache.get(cls.CACHE_KEY)
-        if obj is None:
-            obj, _created = cls.objects.get_or_create(pk=1)
-            cache.set(cls.CACHE_KEY, obj, timeout=300)
-        return obj
+        return self.key

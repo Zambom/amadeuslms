@@ -8,7 +8,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views import View
 from django.views.generic import CreateView, DetailView, UpdateView
 
-from amadeus.core.models import SystemSettings
+from amadeus.core import system_config
 
 from .forms import DeleteAccountForm, LoginForm, ProfileForm, SignupForm
 from .services_deletion import deletion_blockers
@@ -26,7 +26,7 @@ class SignupView(CreateView):
     success_url = reverse_lazy("accounts:login")
 
     def dispatch(self, request, *args, **kwargs):
-        if not SystemSettings.load().allow_signup:
+        if not system_config.get("accounts.allow_signup"):
             messages.warning(request, _("O auto-cadastro está desabilitado."))
             return redirect("accounts:login")
         if request.user.is_authenticated:

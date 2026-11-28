@@ -3,7 +3,7 @@ from django.contrib.auth.forms import AuthenticationForm, BaseUserCreationForm
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
-from amadeus.core.models import SystemSettings
+from amadeus.core import system_config
 
 from .models import User
 from .services import ensure_can_login
@@ -75,11 +75,10 @@ class ProfileForm(AvatarFormMixin, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        settings = SystemSettings.load()
         locked = {"first_name", "last_name"}
-        if not settings.allow_email_change:
+        if not system_config.get("accounts.allow_email_change"):
             locked.add("email")
-        if not settings.allow_social_name_change:
+        if not system_config.get("accounts.allow_social_name_change"):
             locked.add("social_name")
         for name in locked:
             self.fields[name].disabled = True

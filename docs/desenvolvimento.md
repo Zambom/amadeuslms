@@ -31,6 +31,9 @@ uv run pytest
 - Toda regra herdada da v1 referencia o inventário (`docs/legado/`) no docstring ou no PR.
 - Toda permissão é verificada no servidor e tem teste.
 - Cada recurso tem tela e endpoint em `/api/v1/` registrados em `config/api_urls.py`.
+- Configurações alteráveis pelo administrador são declaradas em `<app>/sysconfig.py`
+  com `amadeus.core.system_config.register(...)` e lidas com `system_config.get("<app>.<nome>")`.
+  Não crie modelos de registro único para isso (ver `docs/arquitetura.md`).
 - Textos-fonte em português, marcados com `gettext`/`{% translate %}`.
 - Testes com pytest e factory-boy, em `amadeus/<app>/tests/`.
 - Commits no padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/).

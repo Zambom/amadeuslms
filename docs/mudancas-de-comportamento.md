@@ -16,7 +16,7 @@ v1 é restaurado.
 | 5 | E-mail validado com TLD de 2 a 4 letras (regra 6) | Validação padrão de e-mail | Permite domínios como `.digital` e `.online` | Pendente |
 | 6 | E-mail diferenciava maiúsculas na unicidade | E-mail gravado em minúsculas e único sem diferenciar maiúsculas | Evita contas duplicadas | Pendente |
 | 7 | Foto recortada pelas coordenadas enviadas pelo navegador (regra 5) | Recorte central automático para 200x200 (JPEG); o recorte manual volta junto com a nova tela de perfil | Simplificação temporária | Pendente |
-| 8 | `deny_email_change`/`deny_socialname_change` não tinham efeito; campos travados só no HTML (regra 23) | Flags `allow_email_change`/`allow_social_name_change` aplicadas no servidor (tela e API). Padrão: travado, igual ao efeito prático da v1 | Corrige bug | Pendente |
+| 8 | `deny_email_change`/`deny_socialname_change` não tinham efeito; campos travados só no HTML (regra 23) | Configurações `accounts.allow_email_change`/`accounts.allow_social_name_change` aplicadas no servidor (tela e API). Padrão: travado, igual ao efeito prático da v1 | Corrige bug | Pendente |
 | 9 | Excluir a própria conta não pedia senha (regra 29) | Exige confirmação de senha | Segurança | Pendente |
 | 10 | Modo manutenção bloqueava apenas login web (regra 9) | Bloqueia também a emissão de token da API (resposta 503) | Consistência | Pendente |
 | 11 | Mensagens em inglês traduzidas por arquivos `.po` | Textos-fonte em português; inglês via tradução | Idioma principal do produto | Pendente |

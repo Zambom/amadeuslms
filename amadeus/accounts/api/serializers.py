@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from amadeus.accounts.models import User
 from amadeus.accounts.validators import validate_profile_image
+from amadeus.core import system_config
 
 
 class TokenRequestSerializer(serializers.Serializer):
@@ -128,16 +129,14 @@ class MeSerializer(BaseUserSerializer):
         read_only_fields = ["first_name", "last_name", "is_staff", "date_joined"]
 
     def validate(self, attrs):
-        settings = self.context.get("settings")
-        if settings is not None:
-            if "email" in attrs and not settings.allow_email_change:
-                raise serializers.ValidationError(
-                    {"email": _("A alteração de e-mail está desabilitada.")}
-                )
-            if "social_name" in attrs and not settings.allow_social_name_change:
-                raise serializers.ValidationError(
-                    {"social_name": _("A alteração do nome social está desabilitada.")}
-                )
+        if "email" in attrs and not system_config.get("accounts.allow_email_change"):
+            raise serializers.ValidationError(
+                {"email": _("A alteração de e-mail está desabilitada.")}
+            )
+        if "social_name" in attrs and not system_config.get("accounts.allow_social_name_change"):
+            raise serializers.ValidationError(
+                {"social_name": _("A alteração do nome social está desabilitada.")}
+            )
         if "email" in attrs:
             attrs["email"] = attrs["email"].lower()
             if (

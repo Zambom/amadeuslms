@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% load i18n %}
+{% block content %}
+<section class="card">
+  <h1>{% translate "Configurações do sistema" %}</h1>
+  <form method="post">{% csrf_token %}
+    {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
+    {% for group, fields in form.grouped_fields %}
+      <fieldset class="settings-group">
+        <legend>{{ group }}</legend>
+        {% for field in fields %}
+          <div class="field{% if field.field.widget.input_type == 'checkbox' %} field-check{% endif %}{% if field.errors %} has-error{% endif %}">
+            {% if field.field.widget.input_type == 'checkbox' %}
+              <label>{{ field }} {{ field.label }}</label>
+            {% else %}
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            {% endif %}
+            {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+            {% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}
+          </div>
+        {% endfor %}
+      </fieldset>
+    {% endfor %}
+    <button type="submit">{% translate "Salvar" %}</button>
+  </form>
+</section>
+{% endblock %}

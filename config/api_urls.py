@@ -4,7 +4,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from amadeus.accounts.api.views import ObtainTokenView, UserViewSet
-from amadeus.core.api import SystemSettingsView
+from amadeus.core.api import SystemConfigView
 
 router = DefaultRouter()
 router.register("users", UserViewSet, basename="user")
@@ -12,6 +12,6 @@ router.register("users", UserViewSet, basename="user")
 app_name = "api"
 urlpatterns = [
     path("auth/token/", ObtainTokenView.as_view(), name="token"),
-    path("system-settings/", SystemSettingsView.as_view(), name="system-settings"),
+    path("settings/", SystemConfigView.as_view(), name="settings"),
     path("", include(router.urls)),
 ]
