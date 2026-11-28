@@ -22,6 +22,8 @@ documentação. Mudanças de comportamento em relação à v1 são listadas em
 
 Pendências conhecidas, que dependem de etapas posteriores:
 
+- Aviso de sessão prestes a expirar e evento `user/session_expired/system` (itens 12 e 23
+  de `mudancas-de-comportamento.md`): desenho em discussão, a entregar antes da etapa 3.
 - Bloqueio de exclusão por vínculo: passa a valer para qualquer vínculo de papel,
   verificado em `amadeus/accounts/services_deletion.py` (etapa 3).
 - Troca de `is_staff`/`is_support` pelos papéis Administrador e Suporte, incluindo
