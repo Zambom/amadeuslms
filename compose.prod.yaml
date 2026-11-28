@@ -16,3 +16,15 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
   redis:
     restart: unless-stopped
+  # Em produção o pgAdmin só sobe se pedido explicitamente:
+  #   docker compose -f compose.yaml -f compose.prod.yaml --profile pgadmin up -d pgadmin
+  # Exige login (PGADMIN_DEFAULT_EMAIL/PGADMIN_DEFAULT_PASSWORD no .env) e continua
+  # escutando só em localhost: acesse por túnel SSH (ssh -L 5050:localhost:5050 servidor).
+  pgadmin:
+    profiles: ["pgadmin"]
+    restart: unless-stopped
+    environment:
+      PGADMIN_CONFIG_SERVER_MODE: "True"
+      # Sem os padrões de desenvolvimento: vazio, a imagem do pgAdmin se recusa a subir.
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-}

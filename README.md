@@ -37,6 +37,7 @@ docker compose run --rm web python manage.py createsuperuser
 ```
 
 Documentação interativa da API: <http://localhost:8000/api/docs/>.
+pgAdmin (visualizar o banco): <http://localhost:5050>.
 
 Produção:
 

@@ -1,0 +1,14 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Amadeus LMS",
+      "Group": "Servers",
+      "Host": "db",
+      "Port": 5432,
+      "MaintenanceDB": "postgres",
+      "Username": "amadeus",
+      "PassFile": "/tmp/pgpass",
+      "SSLMode": "prefer"
+    }
+  }
+}
