@@ -22,6 +22,7 @@ app/integração ──REST──┘          │
 config/            settings, rotas raiz, rotas da API, wsgi/asgi
 amadeus/
   core/            catálogo de configurações (system_config), base comum, saúde, permissões base
+  access/          (etapa 3) catálogo de permissões, papéis, vínculos e verificação de acesso
   accounts/        usuário (login por e-mail), perfil, senha, API de usuários
 templates/         templates globais (base, login, perfil)
 static/            CSS (com tokens de tema), JS (HTMX), imagens
@@ -39,12 +40,14 @@ docs/              documentação; docs/legado = inventário da v1
 | 4 | Templates + HTMX em vez de SPA | Um único deploy, menos código JS; a API REST atende integrações e mobile |
 | 5 | Sem Elasticsearch; logs e indicadores no PostgreSQL | A v1 usava o Elastic só para agregações de log que viram `GROUP BY` com colunas indexadas (ver `docs/legado/05-comunicacao-analytics.md`) |
 | 6 | Usuário customizado desde a primeira migração, autenticação por e-mail sem diferenciar maiúsculas | Mudar o modelo de usuário depois é caro |
-| 7 | Papéis acadêmicos derivados dos vínculos (coordenador de categoria, professor/estudante de disciplina), não guardados no usuário | Mesma semântica da v1; o novo sistema de permissões será construído sobre isso |
+| 7 | Papéis configuráveis com escopo (sistema, categoria, disciplina) e permissões declaradas em código por cada app; os vínculos (coordenador, professor, estudante, suporte) passam a ser atribuições de papel. Ver [Papéis e permissões](#papéis-e-permissões). Revisão de 28/11/2026 (antes: papéis derivados de M2M fixos, como na v1) | Na v1 as regras eram fixas em `amadeus/permissions.py` e só duas flags eram configuráveis; agora a instituição cria papéis (tutor, monitor, secretaria) sem mudar código |
 | 8 | Configurações do sistema em tabela chave-valor (`core.Setting`) com catálogo tipado em código: cada app declara as suas em `<app>/sysconfig.py`. Substitui `security.Security`, com nomes positivos (`accounts.allow_signup` em vez de `allow_register` invertido) | Módulos novos adicionam configurações sem migração nem acoplamento ao `core`; tipo, padrão e validação continuam garantidos pelo catálogo |
 | 9 | API: autenticação por sessão ou token; identidade sempre do token | Na v1 a API confiava no campo `email` do corpo |
 | 10 | Configuração por variáveis de ambiente (django-environ), sem `local_settings.py` | 12-factor; nada de segredo versionado |
 | 11 | uv + `uv.lock` | Instalação reprodutível e rápida, inclusive no Docker |
 | 12 | Tokens de tema em variáveis CSS (`static/css/app.css`) | Base para o novo sistema de temas |
+| 13 | Controle de acesso próprio (catálogo + backend de autenticação do Django), sem django-guardian nem django-rules | O guardian dá permissão por objeto e usuário, mas não papel por escopo hierárquico; o rules não guarda nada no banco. O padrão segue o catálogo de configurações |
+| 14 | `is_superuser` vira acesso de emergência (criado só por `createsuperuser`, passa por cima de todas as permissões, não aparece nas telas); `is_staff` só libera o Django admin; o "administrador do sistema" é o papel Administrador | Separa a conta de recuperação do papel do dia a dia, que passa a ser configurável |
 
 ## Configurações do sistema
 
@@ -73,3 +76,104 @@ Configurações atuais:
 | `accounts.allow_signup` | booleano | `true` | `Security.allow_register` (sentido invertido) |
 | `accounts.allow_email_change` | booleano | `false` | `Security.deny_email_change` (invertido) |
 | `accounts.allow_social_name_change` | booleano | `false` | `Security.deny_socialname_change` (invertido) |
+
+## Papéis e permissões
+
+Desenho aprovado em 28/11/2026 e implementado na etapa 3 do [roteiro](roadmap.md).
+Substitui `amadeus/permissions.py`, `amadeus/roles.py` (código morto na v1), os M2M
+`Category.coordinators`, `Subject.professors`/`students` e a flag `User.is_support`
+(ver `docs/legado/01-nucleo-usuarios.md` e `docs/legado/02-estrutura-academica.md`).
+
+### As três peças
+
+1. **Catálogo de permissões, em código.** Cada app declara as suas em `<app>/perms.py`,
+   com chave `<app>.<ação>`, rótulo, ajuda e os escopos em que a permissão pode ser
+   concedida. O app de acesso carrega todos os `perms.py` na inicialização. Permissão
+   não é criada pelo admin: sem código que a verifique, ela não teria efeito.
+
+   ```python
+   # amadeus/subjects/perms.py
+   register(
+       "subjects.edit",
+       label=_("Editar disciplina"),
+       scopes=["system", "category", "subject"],
+   )
+   ```
+
+2. **Papéis, no banco.** `Role`: nome, slug, escopo (`system`, `category` ou `subject`)
+   e as chaves de permissão do catálogo. O admin cria, edita e remove papéis pela tela
+   e pela API. Um papel só aceita permissões válidas para o seu escopo.
+
+3. **Vínculos, no banco.** `RoleAssignment`: usuário, papel e o objeto do escopo,
+   referenciado de forma genérica (`content_type` + `object_id`; vazio no escopo
+   sistema). É o vínculo que torna alguém coordenador de uma categoria ou estudante de
+   uma disciplina. Por ser genérico, o app de acesso não depende dos apps acadêmicos:
+   cada app registra os seus tipos de escopo e qual é o escopo pai.
+
+### Herança de escopo
+
+Uma permissão vale no escopo do vínculo e em tudo abaixo dele:
+sistema > categoria > disciplina. Coordenador numa categoria tem as permissões do papel
+em todas as disciplinas dela, como na v1.
+
+### Verificação
+
+- Código e views: `user.has_perm("subjects.edit", subject)`, via backend de
+  autenticação próprio (o Django já aceita permissão por objeto nesse formato).
+- API: `permission_classes = [ScopedPermission("subjects.edit")]`.
+- Templates: tag de template que checa permissão num objeto (sintaxe definida na
+  implementação). Ela só esconde botões; quem decide é a view ou a API.
+- Listas: filtros prontos de queryset (`Subject.objects.with_perm(user, "subjects.view")`),
+  para não checar objeto por objeto.
+- Desempenho: os vínculos do usuário são carregados numa consulta por requisição e
+  ficam em cache (Redis) com uma versão invalidada sempre que papel ou vínculo mudam.
+- `is_superuser` passa por cima de tudo (decisão 14).
+
+### O que não é permissão
+
+Permissão diz **quem pode fazer o quê e onde**. As regras de negócio continuam no
+código de cada módulo e não são configuráveis por papel. Exemplos: recurso invisível
+não aparece para quem só tem acesso de leitura, inscrição fecha em `subscribe_end`,
+disciplina com estudantes não pode ser excluída. Nenhuma configuração de papel quebra
+essas regras.
+
+### Papéis padrão
+
+Criados por migração de dados, reproduzem a v1 com `deny_category_edition` e
+`deny_subject_edition` desligados (o padrão da v1). A lista final de chaves é definida
+em cada etapa, conforme os apps forem implementados.
+
+| Papel | Escopo | Permissões (resumo) | v1 |
+|---|---|---|---|
+| Administrador | sistema | todas | `is_staff` |
+| Suporte | sistema | `support.attend` | `is_support` |
+| Coordenador | categoria | editar, excluir e replicar a categoria; criar, replicar, editar e excluir disciplinas; tópicos, grupos e recursos; analytics | `Category.coordinators` |
+| Professor | disciplina | editar e excluir a disciplina; tópicos, grupos e recursos; relatórios | `Subject.professors` |
+| Estudante | disciplina | acessar a disciplina e os recursos liberados a ele | `Subject.students` |
+
+Assimetria preservada: na v1 `deny_subject_edition` não afetava o coordenador. Como o
+Coordenador tem `subjects.edit` no próprio papel, tirar a permissão do Professor
+continua não afetando o coordenador.
+
+### Suporte
+
+- "Ser suporte" é ter a permissão `support.attend` no escopo sistema; o papel padrão
+  Suporte a concede. Pode haver vários atendentes.
+- Os pedidos de suporte vão para uma caixa compartilhada: qualquer atendente vê e
+  responde, e o usuário vê as respostas como vindas do suporte (etapa de comunicação).
+- O botão "falar com suporte" aparece para quem não tem `support.attend`. Sem nenhum
+  atendente, o usuário vê o aviso de suporte não designado, como na v1.
+- O papel Suporte pode receber outras permissões de atendimento (ver perfil de
+  usuários, reenviar link de troca de senha) sem virar administrador.
+
+### Proteções
+
+- **Acesso de admin:** o papel Administrador não pode ser removido nem perder a
+  permissão de gerir papéis, e o sistema não aceita ficar sem nenhum usuário ativo com
+  esse papel. O `is_superuser` continua como recuperação.
+- **Remoção de papel em uso:** bloqueada; a tela oferece mover os vínculos para outro
+  papel do mesmo escopo.
+- **Impacto visível:** a tela de papéis mostra quantos usuários cada alteração afeta
+  antes de salvar.
+- **Auditoria:** criação, alteração e remoção de papéis e vínculos são registradas no
+  log de ações (etapa 2).
