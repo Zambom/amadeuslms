@@ -19,7 +19,8 @@ def support_attendants():
     """Usuários ativos que recebem os pedidos de suporte (permissão `support.attend`).
 
     Legado: um único `is_support` (docs/legado/01, regras 33 e 34). Agora qualquer
-    papel pode conceder a permissão, com vários atendentes (mudança 15).
+    papel pode conceder a permissão, com vários atendentes (mudança 15), mas só de forma
+    explícita: o Administrador não entra na fila automaticamente (mudança 26).
     """
     from amadeus.access.resolver import users_with_perm
 

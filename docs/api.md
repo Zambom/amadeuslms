@@ -24,7 +24,7 @@ manutenção, só recebe token quem tem `core.access_maintenance` (demais: 503).
 | GET, PATCH | `/users/me/` | autenticado | Próprio perfil, com `roles` e `permissions` (as que o usuário tem no sistema). Nome e sobrenome somente leitura; e-mail e nome social conforme configurações |
 | GET, POST | `/users/` | `accounts.view_users` (GET) / `accounts.manage_users` (POST) | Lista/cria usuários, com os papéis em `roles`. Filtros: `is_staff`, `is_active` |
 | GET, PUT, PATCH, DELETE | `/users/{id}/` | idem | Senha em branco mantém a atual. DELETE devolve 409 se houver vínculos. Desativar o último administrador devolve 409 (`last_admin`) |
-| GET | `/permissions/` | `access.manage_roles` | Catálogo de permissões (`key`, `label`, `group`, `group_label`, `scopes`). Filtro `?scope=` |
+| GET | `/permissions/` | `access.manage_roles` | Catálogo de permissões (`key`, `label`, `group`, `group_label`, `scopes`, `designation`). Filtro `?scope=` |
 | GET, POST | `/roles/` | `access.assign_roles` ou `access.manage_roles` (GET) / `access.manage_roles` (POST) | Papéis com `permissions`, `scope`, `grants_all`, `is_protected` e `assignment_count`. Filtros: `scope`, `is_protected` |
 | GET, PUT, PATCH, DELETE | `/roles/{id}/` | idem | O escopo não muda depois de criado. DELETE: 409 `protected` (papel do sistema) ou `in_use` (tem vínculos) |
 | POST | `/roles/{id}/reassign/` | `access.manage_roles` | `{"target": id}` move todos os vínculos para outro papel do mesmo escopo. Devolve `{"moved": n}` |

@@ -5,6 +5,11 @@ class AccessBackend:
     passam a consultar papéis e vínculos. Também funciona nos templates com a variável
     `perms` do Django (`{% if perms.core.manage_settings %}`), que checa o sistema.
     Permissões fora do catálogo (as de modelo do Django admin) ficam com o ModelBackend.
+
+    Atenção: o `User.has_perm` do Django devolve True para qualquer superusuário antes de
+    consultar os backends. Para permissões de designação (ex.: `support.attend`), que o
+    superusuário não recebe automaticamente, consulte `resolver.has_perm` ou
+    `resolver.users_with_perm` diretamente.
     """
 
     def authenticate(self, request, **credentials):

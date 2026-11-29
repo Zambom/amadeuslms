@@ -18,7 +18,7 @@
           {% if role.is_protected %}<span class="badge">{% translate "do sistema" %}</span>{% endif %}
           {% if role.description %}<br><small class="muted">{{ role.description }}</small>{% endif %}</td>
         <td>{{ role.scope_label }}</td>
-        <td>{% if role.grants_all %}{% translate "Todas" %}{% else %}{{ role.permissions|length }}{% endif %}</td>
+        <td>{% if role.grants_all %}{% translate "Todas, exceto designações" %}{% else %}{{ role.permissions|length }}{% endif %}</td>
         <td>{{ role.users }}</td>
         <td class="actions">{% if not role.is_protected %}<a href="{% url 'access:role_delete' role.pk %}">{% translate "Remover" %}</a>{% endif %}</td>
       </tr>

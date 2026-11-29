@@ -34,11 +34,13 @@ class TestUserModel:
         from amadeus.accounts.services import support_attendants
 
         a, b, inactive = UserFactory(), UserFactory(), UserFactory(is_active=False)
+        admin = UserFactory()
+        RoleAssignment.objects.create(user=admin, role=Role.objects.get(slug="admin"))
         support = Role.objects.get(slug="support")
         for u in (a, b, inactive):
             RoleAssignment.objects.create(user=u, role=support)
         UserFactory()  # sem papel
-        assert set(support_attendants()) == {a, b}
+        assert set(support_attendants()) == {a, b}  # o administrador não entra (mudança 26)
 
     def test_image_url_falls_back_to_default(self):
         assert UserFactory.build().image_url.endswith("img/no_image.svg")

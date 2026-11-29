@@ -10,7 +10,10 @@ ROLES = [
     {
         "slug": "admin",
         "name": "Administrador",
-        "description": "Todas as permissões do sistema (v1: is_staff).",
+        "description": (
+            "Todas as permissões do sistema, exceto as de designação, como atender o "
+            "suporte (v1: is_staff)."
+        ),
         "scope": "system",
         "permissions": [],
         "grants_all": True,

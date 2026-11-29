@@ -200,6 +200,12 @@ Substitui `amadeus/permissions.py`, `amadeus/roles.py` (código morto na v1), os
    concedida. O app de acesso carrega todos os `perms.py` na inicialização. Permissão
    não é criada pelo admin: sem código que a verifique, ela não teria efeito.
 
+   **Permissões de designação** (`designation=True`) dizem também para quem o trabalho
+   vai, não só o que a pessoa pode fazer: `support.attend` coloca a pessoa na fila do
+   suporte. Elas só valem com concessão explícita por um papel; o Administrador
+   ("concede todas") e o superusuário não as recebem automaticamente. Assim ninguém
+   entra numa fila sem ter sido colocado nela.
+
    ```python
    # amadeus/subjects/perms.py
    register(
@@ -281,11 +287,11 @@ Permissões declaradas hoje (todas de escopo sistema):
 | `access.manage_roles` | criar, editar e remover papéis | (não existia) |
 | `access.assign_roles` | vincular e desvincular usuários de papéis | (não existia) |
 | `audit.view` | consultar o registro de ações | (Elastic, sem controle) |
-| `support.attend` | receber os pedidos de suporte | `is_support` |
+| `support.attend` | receber os pedidos de suporte (designação) | `is_support` |
 
 | Papel | Escopo | Permissões (resumo) | v1 |
 |---|---|---|---|
-| Administrador | sistema | todas | `is_staff` |
+| Administrador | sistema | todas, inclusive as futuras, exceto as de designação | `is_staff` |
 | Suporte | sistema | `support.attend` | `is_support` |
 | Coordenador | categoria | editar, excluir e replicar a categoria; criar, replicar, editar e excluir disciplinas; tópicos, grupos e recursos; analytics | `Category.coordinators` |
 | Professor | disciplina | editar e excluir a disciplina; tópicos, grupos e recursos; relatórios | `Subject.professors` |
@@ -297,8 +303,13 @@ continua não afetando o coordenador.
 
 ### Suporte
 
-- "Ser suporte" é ter a permissão `support.attend` no escopo sistema; o papel padrão
-  Suporte a concede. Pode haver vários atendentes.
+- "Ser suporte" é ter a permissão `support.attend` no escopo sistema, concedida de forma
+  explícita por um papel (o Suporte ou outro criado pelo admin). Pode haver vários
+  atendentes. Como é permissão de designação, o Administrador não entra na fila
+  automaticamente; para atender, recebe também um papel que a conceda (mudança 26).
+- A lista de atendentes vem de `accounts.services.support_attendants()`. Para checar
+  designação de um usuário, use `resolver.has_perm`: o `user.has_perm` do Django
+  devolve True para qualquer superusuário antes de consultar os backends.
 - Os pedidos de suporte vão para uma caixa compartilhada: qualquer atendente vê e
   responde, e o usuário vê as respostas como vindas do suporte (etapa de comunicação).
 - O botão "falar com suporte" aparece para quem não tem `support.attend`. Sem nenhum

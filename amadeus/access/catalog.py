@@ -12,7 +12,13 @@ Cada app declara as suas em `<app>/perms.py`::
 A permissão só existe no código: o administrador monta papéis com as permissões do
 catálogo, mas não cria permissões (sem código que a verifique, ela não faria nada).
 `scopes` diz em quais tipos de escopo a permissão pode ser concedida; um papel só
-aceita permissões válidas para o seu escopo. Ver docs/arquitetura.md, "Papéis e
+aceita permissões válidas para o seu escopo.
+
+`designation=True` marca uma **permissão de designação**: ela não diz só o que a pessoa
+pode fazer, mas também para quem o trabalho vai (ex.: `support.attend` coloca a pessoa
+na fila do suporte). Permissão de designação só vale quando um papel a concede de forma
+explícita: o Administrador ("concede todas") e o superusuário não a recebem
+automaticamente. Ver docs/arquitetura.md, "Papéis e
 permissões".
 """
 
@@ -29,6 +35,7 @@ class PermissionDefinition:
     label: str
     scopes: tuple[str, ...]
     help_text: str = ""
+    designation: bool = False
 
     @property
     def group(self) -> str:
@@ -39,7 +46,9 @@ _registry: dict[str, PermissionDefinition] = {}
 _group_labels: dict[str, str] = {}
 
 
-def register(key: str, *, label: str, scopes=(SYSTEM,), help_text: str = "") -> None:
+def register(
+    key: str, *, label: str, scopes=(SYSTEM,), help_text: str = "", designation: bool = False
+) -> None:
     """Declara uma permissão. A chave segue o formato `<grupo>.<ação>`."""
     if key.count(".") != 1 or not all(key.split(".")):
         raise ValueError(f"Chave de permissão deve ser '<grupo>.<ação>': {key!r}")
@@ -48,12 +57,16 @@ def register(key: str, *, label: str, scopes=(SYSTEM,), help_text: str = "") -> 
     scopes = tuple(scopes)
     if not scopes:
         raise ValueError(f"Permissão {key!r} precisa de pelo menos um escopo")
-    _registry[key] = PermissionDefinition(key, label, scopes, help_text)
+    _registry[key] = PermissionDefinition(key, label, scopes, help_text, designation)
 
 
 def register_group(group: str, label: str) -> None:
     """Nome legível de um grupo que não é o label de um app (ex.: `support`)."""
     _group_labels[group] = label
+
+
+def is_designation(key: str) -> bool:
+    return definition(key).designation
 
 
 def exists(key: str) -> bool:

@@ -24,7 +24,10 @@ class Grant:
     grants_all: bool
 
     def allows(self, key: str) -> bool:
-        return self.grants_all or key in self.permissions
+        if key in self.permissions:
+            return True
+        # "Concede todas" não inclui permissões de designação (catalog.register).
+        return self.grants_all and not catalog.is_designation(key)
 
 
 def current_version() -> int:
@@ -72,10 +75,10 @@ def has_perm(user, key: str, obj=None) -> bool:
 
     Vale um vínculo no sistema ou em qualquer escopo do objeto ou acima dele.
     """
-    catalog.definition(key)  # falha cedo para chave inexistente
+    definition = catalog.definition(key)  # falha cedo para chave inexistente
     if user is None or not user.is_authenticated or not user.is_active:
         return False
-    if user.is_superuser:
+    if user.is_superuser and not definition.designation:
         return True
     grants = grants_for(user)
     targets = {(SYSTEM, None)}
@@ -87,10 +90,10 @@ def has_perm(user, key: str, obj=None) -> bool:
 def has_perm_anywhere(user, key: str) -> bool:
     """O usuário tem a permissão em algum escopo? Útil para menus (ex.: analytics do
     coordenador de qualquer categoria)."""
-    catalog.definition(key)
+    definition = catalog.definition(key)
     if user is None or not user.is_authenticated or not user.is_active:
         return False
-    if user.is_superuser:
+    if user.is_superuser and not definition.designation:
         return True
     return any(g.allows(key) for g in grants_for(user))
 
@@ -101,10 +104,10 @@ def scope_ids_with_perm(user, key: str, scope_type: str) -> set[int] | None:
     `None` significa "todos" (permissão no sistema ou superusuário). Os filtros de
     queryset dos apps (ex.: `Subject.objects.with_perm`) combinam isto com a herança.
     """
-    catalog.definition(key)
+    definition = catalog.definition(key)
     if user is None or not user.is_authenticated or not user.is_active:
         return set()
-    if user.is_superuser:
+    if user.is_superuser and not definition.designation:
         return None
     ids: set[int] = set()
     for g in grants_for(user):
@@ -118,16 +121,18 @@ def scope_ids_with_perm(user, key: str, scope_type: str) -> set[int] | None:
 
 
 def users_with_perm(key: str):
-    """Usuários ativos com a permissão no sistema (ex.: atendentes de suporte)."""
+    """Usuários ativos com a permissão no sistema (ex.: atendentes de suporte).
+
+    Para permissões de designação, só conta quem tem um papel que a concede de forma
+    explícita (o Administrador não entra na fila só por ter "todas").
+    """
     from django.contrib.auth import get_user_model
     from django.db.models import Q
 
-    catalog.definition(key)
+    definition = catalog.definition(key)
     User = get_user_model()
-    via_role = Q(
-        role_assignments__scope_type=SYSTEM,
-    ) & (
-        Q(role_assignments__role__grants_all=True)
-        | Q(role_assignments__role__permissions__contains=[key])
-    )
+    granted = Q(role_assignments__role__permissions__contains=[key])
+    if not definition.designation:
+        granted |= Q(role_assignments__role__grants_all=True)
+    via_role = Q(role_assignments__scope_type=SYSTEM) & granted
     return User.objects.filter(is_active=True).filter(via_role).distinct()

@@ -11,6 +11,7 @@ class PermissionSerializer(serializers.Serializer):
     group = serializers.CharField()
     group_label = serializers.CharField()
     scopes = serializers.ListField(child=serializers.CharField())
+    designation = serializers.BooleanField()
 
     def to_representation(self, d):
         return {
@@ -20,6 +21,7 @@ class PermissionSerializer(serializers.Serializer):
             "group": d.group,
             "group_label": catalog.group_label(d.group),
             "scopes": list(d.scopes),
+            "designation": d.designation,
         }
 
 

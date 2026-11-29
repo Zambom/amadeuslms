@@ -81,8 +81,10 @@ class TestDefaultRoles:
 
 
 class TestResolver:
-    def test_admin_has_everything(self, admin_user):
-        assert all(resolver.has_perm(admin_user, d.key) for d in catalog.definitions())
+    def test_admin_has_everything_except_designations(self, admin_user):
+        for d in catalog.definitions():
+            assert resolver.has_perm(admin_user, d.key) is (not d.designation), d.key
+        assert catalog.is_designation("support.attend")
 
     def test_plain_user_has_nothing(self, user):
         assert not any(resolver.has_perm(user, d.key) for d in catalog.definitions())
@@ -97,9 +99,10 @@ class TestResolver:
         assert not resolver.has_perm(admin_user, "audit.view")
         assert not resolver.has_perm(AnonymousUser(), "audit.view")
 
-    def test_superuser_bypasses(self):
+    def test_superuser_bypasses_except_designations(self):
         su = UserFactory(is_superuser=True)
         assert resolver.has_perm(su, "core.manage_settings")
+        assert not resolver.has_perm(su, "support.attend")
 
     def test_cache_is_invalidated_on_change(self, user):
         assert not user.has_perm("audit.view")
@@ -130,9 +133,30 @@ class TestResolver:
         assert resolver.scope_ids_with_perm(user, "tests.edit", "category") == {category.pk}
 
     def test_users_with_perm(self, admin_user, make_user_with_perms):
+        viewer = make_user_with_perms("audit.view")
+        assert set(resolver.users_with_perm("audit.view")) == {admin_user, viewer}
+
+    def test_admin_is_not_a_support_attendant_by_default(self, admin_user, make_user_with_perms):
+        """Mudança 26: designação só com concessão explícita (v1: só o suporte escolhido)."""
+        from amadeus.accounts.services import support_attendants
+
         attendant = make_user_with_perms("support.attend")
-        make_user_with_perms("audit.view")
-        assert set(resolver.users_with_perm("support.attend")) == {admin_user, attendant}
+        assert set(support_attendants()) == {attendant}
+        assert not resolver.has_perm(admin_user, "support.attend")
+
+    def test_admin_with_support_role_attends(self, admin_user):
+        from amadeus.accounts.services import support_attendants
+
+        services.assign_role(admin_user, Role.objects.get(slug="support"))
+        assert set(support_attendants()) == {admin_user}
+        assert resolver.has_perm(admin_user, "support.attend")
+
+    def test_custom_role_with_designation_counts(self, user):
+        from amadeus.accounts.services import support_attendants
+
+        role = services.create_role(name="Atendimento N1", permissions=["support.attend"])
+        services.assign_role(user, role)
+        assert set(support_attendants()) == {user}
 
 
 class TestServices:
@@ -267,6 +291,7 @@ class TestApi:
         data = api_client.get(url, {"scope": "system"}).json()
         support = next(p for p in data if p["key"] == "support.attend")
         assert support["group_label"] == "Suporte"
+        assert support["designation"] is True
 
     def test_role_crud_and_conflicts(self, api_client, admin_user, user):
         api_client.force_authenticate(admin_user)
@@ -324,11 +349,14 @@ class TestApi:
         assert response.status_code == 403
         assert api_client.get(reverse("api:role-list")).status_code == 200
 
-    def test_me_lists_permissions(self, api_client, make_user_with_perms):
+    def test_me_lists_permissions(self, api_client, make_user_with_perms, admin_user):
         u = make_user_with_perms("audit.view")
         api_client.force_authenticate(u)
         data = api_client.get(reverse("api:user-me")).json()
         assert data["permissions"] == ["audit.view"]
+        api_client.force_authenticate(admin_user)
+        admin_perms = api_client.get(reverse("api:user-me")).json()["permissions"]
+        assert "support.attend" not in admin_perms and "core.manage_settings" in admin_perms
 
 
 class TestScreens:
@@ -438,3 +466,12 @@ class TestScreens:
         response = client.get(reverse("access:user_list"), {"q": "zule"}, HTTP_HX_REQUEST="true")
         html = response.content.decode()
         assert "Zuleica" in html and "<html" not in html
+
+
+def test_role_form_marks_designations(client, admin_user):
+    client.force_login(admin_user)
+    html = client.get(reverse("access:role_create")).content.decode()
+    assert "designação" in html
+    admin = Role.objects.get(slug="admin")
+    html = client.get(reverse("access:role_edit", args=[admin.pk])).content.decode()
+    assert "exceto as de designação" in html

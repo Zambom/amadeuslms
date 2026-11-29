@@ -1,14 +1,14 @@
 {% load i18n %}
 <div id="role-permissions">
   {% if role.grants_all %}
-    <p class="alert">{% translate "O papel Administrador tem todas as permissões, inclusive as que forem criadas no futuro." %}</p>
+    <p class="alert">{% translate "O papel Administrador tem todas as permissões, inclusive as que forem criadas no futuro, exceto as de designação (como atender o suporte). Para isso, atribua também um papel que as conceda." %}</p>
   {% else %}
     {% for group, items in form.grouped_permissions %}
       <fieldset class="settings-group">
         <legend>{{ group }}</legend>
         {% for widget, definition in items %}
           <div class="field field-check">
-            <label>{{ widget.tag }} {{ definition.label }}</label>
+            <label>{{ widget.tag }} {{ definition.label }}{% if definition.designation %} <span class="badge">{% translate "designação" %}</span>{% endif %}</label>
             {% if definition.help_text %}<small>{{ definition.help_text }}</small>{% endif %}
           </div>
         {% endfor %}
