@@ -1,0 +1,20 @@
+{% load i18n %}
+<div id="role-permissions">
+  {% if role.grants_all %}
+    <p class="alert">{% translate "O papel Administrador tem todas as permissões, inclusive as que forem criadas no futuro." %}</p>
+  {% else %}
+    {% for group, items in form.grouped_permissions %}
+      <fieldset class="settings-group">
+        <legend>{{ group }}</legend>
+        {% for widget, definition in items %}
+          <div class="field field-check">
+            <label>{{ widget.tag }} {{ definition.label }}</label>
+            {% if definition.help_text %}<small>{{ definition.help_text }}</small>{% endif %}
+          </div>
+        {% endfor %}
+      </fieldset>
+    {% empty %}
+      <p class="muted">{% translate "Nenhuma permissão pode ser concedida neste escopo ainda." %}</p>
+    {% endfor %}
+  {% endif %}
+</div>

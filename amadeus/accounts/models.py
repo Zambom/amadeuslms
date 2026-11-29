@@ -3,7 +3,7 @@ from io import BytesIO
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.core.files.base import ContentFile
-from django.db import models, transaction
+from django.db import models
 from django.db.models.functions import Lower
 from django.templatetags.static import static
 from django.utils import timezone
@@ -32,9 +32,17 @@ class UserManager(BaseUserManager):
         return self._create_user(email, password, **extra_fields)
 
     def create_superuser(self, email, password=None, **extra_fields):
+        """Conta de emergência. Também recebe o papel Administrador, para o sistema
+        nunca começar sem administrador (proteção contra perda de acesso)."""
         extra_fields["is_staff"] = True
         extra_fields["is_superuser"] = True
-        return self._create_user(email, password, **extra_fields)
+        user = self._create_user(email, password, **extra_fields)
+        from amadeus.access.models import Role, RoleAssignment
+
+        role = Role.objects.filter(grants_all=True, scope="system").first()
+        if role is not None:
+            RoleAssignment.objects.get_or_create(user=user, role=role, scope_type="system")
+        return user
 
     def get_by_natural_key(self, email):
         return self.get(email__iexact=email)
@@ -43,9 +51,10 @@ class UserManager(BaseUserManager):
 class User(AbstractBaseUser, PermissionsMixin):
     """Usuário do Amadeus. A autenticação é feita pelo e-mail.
 
-    Papéis acadêmicos (coordenador, professor, estudante) NÃO são atributos do
-    usuário: derivam dos vínculos com categorias e disciplinas, como no legado.
-    `is_staff` representa o administrador do sistema.
+    Papéis (Administrador, Suporte, Coordenador, Professor, Estudante...) não são
+    atributos do usuário: são vínculos em `amadeus.access` (docs/arquitetura.md).
+    `is_superuser` é a conta de emergência (passa por cima de tudo) e `is_staff` só
+    libera o Django admin.
     """
 
     class EmailVisibility(models.IntegerChoices):
@@ -66,12 +75,14 @@ class User(AbstractBaseUser, PermissionsMixin):
         choices=EmailVisibility.choices,
         default=EmailVisibility.EVERYONE,
     )
-    is_support = models.BooleanField(
-        _("suporte"),
+    is_staff = models.BooleanField(
+        _("acesso ao Django admin"),
         default=False,
-        help_text=_("Usuário que atende o canal de suporte. Existe no máximo um."),
+        help_text=_(
+            "Só libera a interface técnica /admin/. O administrador do sistema é o papel "
+            "Administrador."
+        ),
     )
-    is_staff = models.BooleanField(_("administrador"), default=False)
     is_active = models.BooleanField(_("ativo"), default=True)
     date_joined = models.DateTimeField(_("data de cadastro"), default=timezone.now)
     updated_at = models.DateTimeField(_("última atualização"), auto_now=True)
@@ -88,11 +99,6 @@ class User(AbstractBaseUser, PermissionsMixin):
         ordering = ["social_name", "first_name", "last_name"]
         constraints = [
             models.UniqueConstraint(Lower("email"), name="accounts_user_email_ci_unique"),
-            models.UniqueConstraint(
-                fields=["is_support"],
-                condition=models.Q(is_support=True),
-                name="accounts_user_single_support",
-            ),
         ]
 
     def __str__(self):
@@ -134,10 +140,3 @@ class User(AbstractBaseUser, PermissionsMixin):
         self.image.save(f"user_{self.pk or 'new'}.jpg", ContentFile(buffer.getvalue()), save=False)
         if old_name and old_name != self.image.name:
             self.image.storage.delete(old_name)
-
-    @transaction.atomic
-    def make_support(self) -> None:
-        """Define este usuário como o único usuário de suporte."""
-        type(self).objects.filter(is_support=True).exclude(pk=self.pk).update(is_support=False)
-        self.is_support = True
-        self.save(update_fields=["is_support", "updated_at"])

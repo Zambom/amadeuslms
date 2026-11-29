@@ -37,7 +37,34 @@ def user(db):
 
 @pytest.fixture
 def admin_user(db):
-    return UserFactory(password=PASSWORD, is_staff=True)
+    """Usuário com o papel Administrador (v1: is_staff)."""
+    from amadeus.access.models import Role, RoleAssignment
+
+    user = UserFactory(password=PASSWORD)
+    RoleAssignment.objects.create(user=user, role=Role.objects.get(slug="admin"))
+    return user
+
+
+@pytest.fixture
+def make_user_with_perms(db):
+    """Cria um usuário com um papel de sistema contendo só as permissões dadas."""
+    from amadeus.access.models import Role, RoleAssignment
+
+    counter = {"n": 0}
+
+    def _make(*keys, **user_kwargs):
+        counter["n"] += 1
+        role = Role.objects.create(
+            name=f"Papel de teste {counter['n']}",
+            slug=f"papel-teste-{counter['n']}",
+            permissions=sorted(keys),
+        )
+        user_kwargs.setdefault("password", PASSWORD)
+        user = UserFactory(**user_kwargs)
+        RoleAssignment.objects.create(user=user, role=role)
+        return user
+
+    return _make
 
 
 @pytest.fixture

@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% load i18n %}
+{% block content %}
+<section class="card">
+  <h1>{% blocktranslate with name=role.name %}Remover o papel {{ name }}{% endblocktranslate %}</h1>
+  {% if role.is_protected %}
+    <p class="alert alert-error">{% translate "Este papel é do sistema e não pode ser removido." %}</p>
+    <a href="{% url 'access:role_list' %}">{% translate "Voltar" %}</a>
+  {% else %}
+    <form method="post">{% csrf_token %}
+      {% if users %}
+        <p class="alert alert-warning">
+          {% blocktranslate count n=users %}{{ n }} usuário tem este papel. Escolha para qual papel mover o vínculo antes de remover.{% plural %}{{ n }} usuários têm este papel. Escolha para qual papel mover os vínculos antes de remover.{% endblocktranslate %}
+        </p>
+        {% include "_form.html" %}
+        <button type="submit" class="danger">{% translate "Mover vínculos e remover" %}</button>
+      {% else %}
+        <p>{% translate "Nenhum usuário tem este papel. A remoção é permanente." %}</p>
+        <button type="submit" class="danger">{% translate "Remover papel" %}</button>
+      {% endif %}
+      <a href="{% url 'access:role_list' %}">{% translate "Cancelar" %}</a>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

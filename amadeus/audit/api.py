@@ -2,7 +2,7 @@ import django_filters
 import django_filters.rest_framework
 from rest_framework import pagination, serializers, viewsets
 
-from amadeus.core.permissions import IsSystemAdmin
+from amadeus.access.permissions import HasPerm
 
 from .models import ActionLog
 
@@ -58,7 +58,7 @@ class ActionLogPagination(pagination.CursorPagination):
 
 
 class ActionLogViewSet(viewsets.ReadOnlyModelViewSet):
-    """Registro de ações (somente leitura, somente administradores).
+    """Registro de ações (somente leitura; permissão `audit.view`).
 
     Filtros: `actor`, `component`, `action`, `resource`, `category_id`, `subject_id`,
     `topic_id`, `resource_id`, `resource_type`, `created_after` e `created_before`
@@ -68,7 +68,7 @@ class ActionLogViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = ActionLog.objects.all()
     serializer_class = ActionLogSerializer
-    permission_classes = [IsSystemAdmin]
+    permission_classes = [HasPerm("audit.view")]
     filterset_class = ActionLogFilter
     pagination_class = ActionLogPagination
     filter_backends = [django_filters.rest_framework.DjangoFilterBackend]

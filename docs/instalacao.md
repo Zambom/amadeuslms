@@ -11,6 +11,8 @@
 cp .env.example .env
 docker compose up --build
 docker compose run --rm web python manage.py createsuperuser
+# O superusuário é a conta de emergência e já recebe o papel Administrador.
+# Os demais administradores são definidos na tela Papéis/Usuários.
 ```
 
 O código é montado no contêiner por volume: alterações recarregam o servidor sozinhas.

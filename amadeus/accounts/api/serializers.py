@@ -31,7 +31,18 @@ class BaseUserSerializer(serializers.ModelSerializer):
             user.image.delete(save=False)
 
 
+class RoleSummarySerializer(serializers.Serializer):
+    """Vínculo resumido, para exibir junto do usuário."""
+
+    id = serializers.IntegerField()
+    role = serializers.CharField(source="role.slug")
+    role_name = serializers.CharField(source="role.name")
+    scope_type = serializers.CharField()
+    scope_id = serializers.IntegerField(allow_null=True)
+
+
 class AdminUserSerializer(BaseUserSerializer):
+    roles = RoleSummarySerializer(source="role_assignments", many=True, read_only=True)
     password = serializers.CharField(
         write_only=True,
         required=False,
@@ -55,12 +66,12 @@ class AdminUserSerializer(BaseUserSerializer):
             "image_url",
             "is_staff",
             "is_active",
-            "is_support",
+            "roles",
             "date_joined",
             "last_login",
             "password",
         ]
-        read_only_fields = ["is_support", "date_joined", "last_login"]
+        read_only_fields = ["roles", "date_joined", "last_login"]
 
     def validate_email(self, value):
         value = value.lower()
@@ -108,7 +119,19 @@ class AdminUserSerializer(BaseUserSerializer):
 
 
 class MeSerializer(BaseUserSerializer):
-    """Perfil do próprio usuário: respeita as mesmas travas da tela de perfil."""
+    """Perfil do próprio usuário: respeita as mesmas travas da tela de perfil.
+
+    `permissions` lista as permissões que o usuário tem no sistema (para o app
+    decidir o que mostrar); permissões em categorias e disciplinas vêm em `roles`.
+    """
+
+    roles = RoleSummarySerializer(source="role_assignments", many=True, read_only=True)
+    permissions = serializers.SerializerMethodField()
+
+    def get_permissions(self, obj) -> list[str]:
+        from amadeus.access import catalog, resolver
+
+        return [d.key for d in catalog.definitions() if resolver.has_perm(obj, d.key)]
 
     class Meta:
         model = User
@@ -123,10 +146,11 @@ class MeSerializer(BaseUserSerializer):
             "show_email",
             "image",
             "image_url",
-            "is_staff",
+            "roles",
+            "permissions",
             "date_joined",
         ]
-        read_only_fields = ["first_name", "last_name", "is_staff", "date_joined"]
+        read_only_fields = ["first_name", "last_name", "roles", "permissions", "date_joined"]
 
     def validate(self, attrs):
         if "email" in attrs and not system_config.get("accounts.allow_email_change"):

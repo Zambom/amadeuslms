@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Papéis" %} - Amadeus LMS{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="page-head">
+    <h1>{% translate "Papéis" %}</h1>
+    <a class="button" href="{% url 'access:role_create' %}">{% translate "Novo papel" %}</a>
+  </div>
+  <table class="table">
+    <thead><tr>
+      <th>{% translate "Papel" %}</th><th>{% translate "Vale em" %}</th>
+      <th>{% translate "Permissões" %}</th><th>{% translate "Usuários" %}</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for role in roles %}
+      <tr>
+        <td><a href="{% url 'access:role_edit' role.pk %}">{{ role.name }}</a>
+          {% if role.is_protected %}<span class="badge">{% translate "do sistema" %}</span>{% endif %}
+          {% if role.description %}<br><small class="muted">{{ role.description }}</small>{% endif %}</td>
+        <td>{{ role.scope_label }}</td>
+        <td>{% if role.grants_all %}{% translate "Todas" %}{% else %}{{ role.permissions|length }}{% endif %}</td>
+        <td>{{ role.users }}</td>
+        <td class="actions">{% if not role.is_protected %}<a href="{% url 'access:role_delete' role.pk %}">{% translate "Remover" %}</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

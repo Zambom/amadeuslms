@@ -10,12 +10,13 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from amadeus.access.permissions import HasPerm
+from amadeus.access.services import ensure_admin_remains
 from amadeus.accounts import events
 from amadeus.accounts.models import User
-from amadeus.accounts.services import designate_support, ensure_can_login
+from amadeus.accounts.services import ensure_can_login
 from amadeus.accounts.services_deletion import delete_user
 from amadeus.audit.coverage import AuditCoverageMixin
-from amadeus.core.permissions import IsSystemAdmin
 
 from .serializers import AdminUserSerializer, MeSerializer, TokenRequestSerializer
 
@@ -58,20 +59,21 @@ class UserViewSet(AuditCoverageMixin, viewsets.ModelViewSet):
         "partial_update": "user/update/user",
         "destroy": "user/delete/user",
         "me": "user/edit_profile/user",
-        "make_support": "user/make_support/user",
     }
     queryset = User.objects.all()
     serializer_class = AdminUserSerializer
-    permission_classes = [IsSystemAdmin]
+    permission_classes = [HasPerm("accounts.manage_users", read="accounts.view_users")]
     search_fields = ["email", "first_name", "last_name", "social_name"]
     ordering_fields = ["first_name", "last_name", "social_name", "email", "date_joined"]
-    filterset_fields = ["is_staff", "is_active", "is_support"]
+    filterset_fields = ["is_staff", "is_active"]
 
     def perform_create(self, serializer):
         events.user_created(self.request.user, serializer.save())
 
     def perform_update(self, serializer):
         data = serializer.validated_data
+        if data.get("is_active") is False and serializer.instance.is_active:
+            ensure_admin_remains(without_user=serializer.instance)
         user = serializer.save()
         events.user_updated(
             self.request.user, user, fields=data, password_changed=bool(data.get("password"))
@@ -110,9 +112,3 @@ class UserViewSet(AuditCoverageMixin, viewsets.ModelViewSet):
         serializer.save()
         events.profile_updated(request.user, channel="api", fields=serializer.validated_data)
         return Response(serializer.data)
-
-    @action(detail=True, methods=["post"], url_path="make-support")
-    def make_support(self, request, pk=None):
-        user = self.get_object()
-        designate_support(user, actor=request.user)
-        return Response(self.get_serializer(user).data)

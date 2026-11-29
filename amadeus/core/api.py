@@ -4,10 +4,10 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from amadeus.access.permissions import HasPerm
 from amadeus.audit.coverage import AuditCoverageMixin
 
 from . import system_config
-from .permissions import IsSystemAdmin
 
 
 class SettingSerializer(serializers.Serializer):
@@ -47,7 +47,7 @@ class SystemConfigView(AuditCoverageMixin, APIView):
     """
 
     audit_events = {"patch": "core/update/settings"}
-    permission_classes = [IsSystemAdmin]
+    permission_classes = [HasPerm("core.manage_settings")]
 
     @extend_schema(
         parameters=[OpenApiParameter("group", str, description="Filtra por app (ex.: accounts)")],

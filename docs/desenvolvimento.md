@@ -41,9 +41,15 @@ uv run pytest
   `category_id`, `topic_id`, `resource_id`, `resource_type`); o restante vai em
   `context`. Nunca coloque senha, token ou outro segredo no contexto. Detalhes em
   `docs/arquitetura.md`, "Como registrar um evento".
+- Permissões são declaradas em `<app>/perms.py` com `amadeus.access.catalog.register(...)`
+  (chave `<app>.<ação>`, rótulo e escopos) e verificadas com `user.has_perm(chave, obj)`,
+  `HasPerm`/`ScopedPerm` na API e `perms`/`{% has_perm %}` nos templates. Nunca use
+  `is_staff` para decidir acesso: ele só libera o Django admin.
+- Testes: a fixture `admin_user` tem o papel Administrador; `make_user_with_perms(*chaves)`
+  cria um usuário com um papel só com as permissões dadas.
 - View da API que altera dados herda `AuditCoverageMixin` e declara `audit_events` (ou
-  `audit_exempt`, com motivo). O teste `amadeus/audit/tests/test_coverage.py` falha se
-  faltar.
+  `audit_exempt`, com motivo); view de tela, `ViewAuditCoverageMixin` ou
+  `@audit_view(...)`. O teste `amadeus/audit/tests/test_coverage.py` falha se faltar.
 - Textos-fonte em português, marcados com `gettext`/`{% translate %}`.
 - Testes com pytest e factory-boy, em `amadeus/<app>/tests/`.
 - Commits no padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/).

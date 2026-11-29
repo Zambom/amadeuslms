@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% load i18n %}
+{% block content %}
+<section class="card">
+  <h1>{% if target %}{{ target.display_name }}{% else %}{% translate "Novo usuário" %}{% endif %}</h1>
+  <form method="post" action="{% if target %}{% url 'access:user_edit' target.pk %}{% else %}{% url 'access:user_create' %}{% endif %}">{% csrf_token %}
+    <fieldset {% if not can_manage %}disabled{% endif %} class="plain">
+      {% include "_form.html" %}
+    </fieldset>
+    {% if can_manage %}<button type="submit">{% translate "Salvar" %}</button>{% endif %}
+    <a href="{% url 'access:user_list' %}">{% translate "Voltar" %}</a>
+    {% if target and can_manage and target.pk != user.pk %}
+      <a class="danger" href="{% url 'access:user_delete' target.pk %}">{% translate "Excluir usuário" %}</a>
+    {% endif %}
+  </form>
+</section>
+{% if target %}
+<section class="card">
+  <h2>{% translate "Papéis no sistema" %}</h2>
+  <ul class="plain-list">
+  {% for a in assignments %}
+    <li>
+      <strong>{{ a.role.name }}</strong>{% if a.scope_id %} <small class="muted">{{ a.scope_type }} {{ a.scope_id }}</small>{% endif %}
+      {% if can_assign %}
+      <form method="post" action="{% url 'access:user_unassign' target.pk a.pk %}" class="inline">{% csrf_token %}
+        <button type="submit" class="link danger-link">{% translate "remover" %}</button>
+      </form>
+      {% endif %}
+    </li>
+  {% empty %}
+    <li class="muted">{% translate "Nenhum papel." %}</li>
+  {% endfor %}
+  </ul>
+  {% if can_assign and assign_form.fields.role.queryset.exists %}
+  <form method="post" action="{% url 'access:user_assign' target.pk %}" class="inline-form">{% csrf_token %}
+    <label for="{{ assign_form.role.id_for_label }}">{% translate "Atribuir papel" %}</label>
+    {{ assign_form.role }}
+    <button type="submit">{% translate "Atribuir" %}</button>
+    {% for error in assign_form.role.errors %}<p class="error">{{ error }}</p>{% endfor %}
+  </form>
+  {% endif %}
+  <p class="muted"><small>{% translate "Papéis em categorias e disciplinas passam a aparecer aqui com a estrutura acadêmica." %}</small></p>
+</section>
+{% endif %}
+{% endblock %}

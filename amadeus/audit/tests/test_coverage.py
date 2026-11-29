@@ -4,7 +4,12 @@ import pytest
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from rest_framework.permissions import SAFE_METHODS
 
-from amadeus.audit.coverage import AuditCoverageError, AuditCoverageMixin
+from amadeus.audit.coverage import (
+    MUTATING,
+    AuditCoverageError,
+    AuditCoverageMixin,
+    ViewAuditCoverageMixin,
+)
 from amadeus.audit.models import ActionLog
 
 API_PREFIX = "api/v1/"
@@ -109,3 +114,53 @@ class TestEnforcement:
         response = api_client.patch(reverse("api:settings"), {"accounts.allow_signup": True})
         assert response.status_code == 200
         assert not ActionLog.objects.exists()
+
+
+# Views de tela ------------------------------------------------------------------
+
+SKIP_PREFIXES = ("api/", "admin/", "static/", "media/", "uploads/")
+
+
+def screen_routes():
+    """(rota, view, chaves mutáveis ou None) das telas: classes pelo método
+    implementado; funções exigem a declaração de `@audit_view`."""
+    found = []
+    for route, callback in iter_routes():
+        if route.startswith(SKIP_PREFIXES) or route.startswith("^"):
+            continue
+        cls = getattr(callback, "view_class", None)
+        if cls is not None:
+            keys = [m for m in MUTATING if hasattr(cls, m)]
+            if keys:
+                found.append((route, cls, keys))
+        else:
+            found.append((route, callback, None))
+    return found
+
+
+@pytest.mark.parametrize(
+    "route,view,keys", screen_routes(), ids=lambda v: getattr(v, "__name__", v)
+)
+def test_every_screen_route_declares_audit(route, view, keys):
+    name = view.__name__
+    if keys is None:  # view de função
+        assert hasattr(view, "audit_safe_only"), (
+            f"{name} ({route}): decore com @audit_view(...) declarando eventos, isenções "
+            "ou safe_only=True"
+        )
+        if view.audit_safe_only:
+            return
+        keys = sorted(set(view.audit_events) | set(view.audit_exempt))
+        assert keys, f"{name}: declare ao menos um método"
+    else:
+        assert issubclass(view, ViewAuditCoverageMixin), (
+            f"{name} ({route}) aceita {keys} mas não herda ViewAuditCoverageMixin"
+        )
+    for key in keys:
+        if hasattr(view, "audit_declaration"):
+            events, exempt = view.audit_declaration(key), view.audit_exemption(key)
+        else:
+            events, exempt = view.audit_events.get(key), view.audit_exempt.get(key)
+        assert events or exempt, f"{name}.{key} ({route}): declare evento ou isenção"
+        if exempt:
+            assert exempt.strip(), f"{name}.{key}: a isenção precisa de motivo"

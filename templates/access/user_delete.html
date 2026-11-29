@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% load i18n %}
+{% block content %}
+<section class="card">
+  <h1>{% blocktranslate with name=target.display_name %}Excluir {{ name }}{% endblocktranslate %}</h1>
+  {% if blockers %}
+    <div class="alert alert-error" role="alert">
+      <p>{% translate "Este usuário não pode ser excluído porque:" %}</p>
+      <ul>{% for reason in blockers %}<li>{{ reason }}</li>{% endfor %}</ul>
+      <p>{% translate "Remova os papéis dele antes, ou desative a conta." %}</p>
+    </div>
+    <a href="{% url 'access:user_edit' target.pk %}">{% translate "Voltar" %}</a>
+  {% else %}
+    <p>{% translate "Esta ação é permanente." %}</p>
+    <form method="post">{% csrf_token %}
+      <button type="submit" class="danger">{% translate "Excluir usuário" %}</button>
+      <a href="{% url 'access:user_edit' target.pk %}">{% translate "Cancelar" %}</a>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

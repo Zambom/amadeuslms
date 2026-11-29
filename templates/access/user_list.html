@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Usuários" %} - Amadeus LMS{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="page-head">
+    <h1>{% translate "Usuários" %}</h1>
+    {% if perms.accounts.manage_users %}<a class="button" href="{% url 'access:user_create' %}">{% translate "Novo usuário" %}</a>{% endif %}
+  </div>
+  <form method="get" class="search" role="search">
+    <label for="q" class="visually-hidden">{% translate "Buscar" %}</label>
+    <input id="q" type="search" name="q" value="{{ q }}" placeholder="{% translate 'Nome ou e-mail' %}"
+           hx-get="{% url 'access:user_list' %}" hx-trigger="input changed delay:300ms, search"
+           hx-target="#user-rows" hx-swap="outerHTML" hx-push-url="true">
+  </form>
+  {% include "access/_user_rows.html" %}
+</section>
+{% endblock %}

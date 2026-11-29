@@ -1,4 +1,4 @@
-from django.contrib import admin, messages
+from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
 from django.utils.translation import gettext_lazy as _
@@ -30,12 +30,10 @@ class UserAdmin(BaseUserAdmin):
         "social_name",
         "is_staff",
         "is_active",
-        "is_support",
     ]
-    list_filter = ["is_staff", "is_active", "is_support"]
+    list_filter = ["is_staff", "is_active"]
     search_fields = ["email", "first_name", "last_name", "social_name"]
-    readonly_fields = ["date_joined", "last_login", "updated_at", "is_support"]
-    actions = ["make_support"]
+    readonly_fields = ["date_joined", "last_login", "updated_at"]
     fieldsets = [
         (None, {"fields": ["email", "password"]}),
         (
@@ -58,7 +56,6 @@ class UserAdmin(BaseUserAdmin):
                     "is_active",
                     "is_staff",
                     "is_superuser",
-                    "is_support",
                     "groups",
                     "user_permissions",
                 ]
@@ -83,11 +80,3 @@ class UserAdmin(BaseUserAdmin):
             },
         ),
     ]
-
-    @admin.action(description=_("Definir como usuário de suporte"))
-    def make_support(self, request, queryset):
-        if queryset.count() != 1:
-            self.message_user(request, _("Selecione exatamente um usuário."), messages.ERROR)
-            return
-        queryset.get().make_support()
-        self.message_user(request, _("Usuário de suporte atualizado."), messages.SUCCESS)

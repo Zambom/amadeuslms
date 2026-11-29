@@ -22,7 +22,7 @@ app/integração ──REST──┘          │
 config/            settings, rotas raiz, rotas da API, wsgi/asgi
 amadeus/
   core/            catálogo de configurações (system_config), base comum, saúde, permissões base
-  access/          (etapa 3) catálogo de permissões, papéis, vínculos e verificação de acesso
+  access/          catálogo de permissões, papéis, vínculos, verificação de acesso, telas de papéis e usuários
   accounts/        usuário (login por e-mail), perfil, senha, API de usuários
   audit/           registro de ações (auditoria e base dos indicadores), API de consulta, expurgo
 templates/         templates globais (base, login, perfil)
@@ -128,9 +128,16 @@ isenção em `audit_exempt` (`audit/coverage.py`). Um teste percorre as rotas de
 gravou também falha. Uma ação que responde com sucesso sem alterar nada chama
 `self.audit_noop()`. Em produção a verificação fica desligada.
 
-**Lacunas conhecidas** (também em `docs/roadmap.md`): o teste cobre a API, não as views
-de tela; alterações feitas pelo Django admin não são registradas (o admin de usuários
-é editável; as configurações e os próprios registros são só leitura).
+**Cobertura das telas.** O mesmo contrato vale para as views de tela:
+`ViewAuditCoverageMixin` nas classes (chaves pelo método HTTP; o PUT das views de
+formulário herda a declaração do POST) e `@audit_view(...)` nas funções
+(`safe_only=True` para as que só aceitam GET). Um teste percorre as rotas fora de
+`/api/` e `/admin/`; nos testes, um POST que termina em redirecionamento (o padrão das
+telas depois de salvar) e não gravou o evento declarado falha.
+
+**Lacuna conhecida** (também em `docs/roadmap.md`): alterações feitas pelo Django admin
+não são registradas. Ele fica para uso técnico (`is_staff`); papéis, vínculos,
+configurações e registros são só leitura nele, mas o cadastro de usuários é editável.
 
 Eventos registrados hoje:
 
@@ -144,9 +151,11 @@ Eventos registrados hoje:
 | `user/change_password/user` | troca de senha logado | `channel` |
 | `user/reset_password/user` | redefinição de senha pelo link do e-mail | `channel` |
 | `user/remove_account/user` | tentativa de excluir a própria conta (senha correta) | `user_*`, `dependencies` |
-| `user/create/user`, `user/update/user` | admin cria ou altera usuário pela API | `user_*`; no update, `fields` e `password_changed` |
-| `user/delete/user` | tentativa de exclusão pelo admin | `user_*`, `dependencies` |
-| `user/make_support/user` | admin designa o suporte | `user_*` |
+| `user/create/user`, `user/update/user` | gestor cria ou altera usuário (tela `/usuarios/` ou API) | `user_*`; no update, `fields` e `password_changed` |
+| `user/delete/user` | tentativa de exclusão pelo gestor | `user_*`, `dependencies` |
+| `access/create\|update\|delete/role` | papel criado, alterado ou removido | `role_*`, `scope`; no update, `changes` (`added`/`removed`, nome) e `users` afetados |
+| `access/reassign/role` | vínculos movidos de um papel para outro | `role_*`, `target_*`, `moved` |
+| `access/assign\|unassign/assignment` | usuário vinculado ou desvinculado de um papel | `user_*`, `role_*`, `scope`; colunas `category_id`/`subject_id` quando o escopo for acadêmico |
 | `core/update/settings` | alteração de configurações do sistema | `changes` (`old`/`new` por chave) |
 
 ## Sessão e expiração por inatividade
@@ -178,7 +187,8 @@ Regra de negócio da v1 (inventário 01, regras 14 e 20), antes feita pelo
 
 ## Papéis e permissões
 
-Desenho aprovado em 28/11/2026 e implementado na etapa 3 do [roteiro](roadmap.md).
+Desenho aprovado em 28/11/2026 e implementado na etapa 3 do [roteiro](roadmap.md), no
+app `amadeus/access/`.
 Substitui `amadeus/permissions.py`, `amadeus/roles.py` (código morto na v1), os M2M
 `Category.coordinators`, `Subject.professors`/`students` e a flag `User.is_support`
 (ver `docs/legado/01-nucleo-usuarios.md` e `docs/legado/02-estrutura-academica.md`).
@@ -203,11 +213,14 @@ Substitui `amadeus/permissions.py`, `amadeus/roles.py` (código morto na v1), os
    e as chaves de permissão do catálogo. O admin cria, edita e remove papéis pela tela
    e pela API. Um papel só aceita permissões válidas para o seu escopo.
 
-3. **Vínculos, no banco.** `RoleAssignment`: usuário, papel e o objeto do escopo,
-   referenciado de forma genérica (`content_type` + `object_id`; vazio no escopo
-   sistema). É o vínculo que torna alguém coordenador de uma categoria ou estudante de
-   uma disciplina. Por ser genérico, o app de acesso não depende dos apps acadêmicos:
-   cada app registra os seus tipos de escopo e qual é o escopo pai.
+3. **Vínculos, no banco.** `RoleAssignment`: usuário, papel e o escopo, referenciado
+   de forma genérica por `scope_type` (nome do tipo de escopo) + `scope_id` (vazio no
+   sistema; uma restrição do banco garante a combinação). É o vínculo que torna alguém
+   coordenador de uma categoria ou estudante de uma disciplina. Por ser genérico, o app
+   de acesso não depende dos apps acadêmicos: cada app registra o seu tipo de escopo e
+   o escopo pai com `scopes.register_scope("subject", Subject, label=..., parent=...)`.
+   Usamos o nome do tipo em vez de `content_type` para o vínculo não depender do id
+   interno das tabelas do Django e ficar legível em consultas e na auditoria.
 
 ### Herança de escopo
 
@@ -217,16 +230,26 @@ em todas as disciplinas dela, como na v1.
 
 ### Verificação
 
-- Código e views: `user.has_perm("subjects.edit", subject)`, via backend de
-  autenticação próprio (o Django já aceita permissão por objeto nesse formato).
-- API: `permission_classes = [ScopedPermission("subjects.edit")]`.
-- Templates: tag de template que checa permissão num objeto (sintaxe definida na
-  implementação). Ela só esconde botões; quem decide é a view ou a API.
-- Listas: filtros prontos de queryset (`Subject.objects.with_perm(user, "subjects.view")`),
-  para não checar objeto por objeto.
-- Desempenho: os vínculos do usuário são carregados numa consulta por requisição e
-  ficam em cache (Redis) com uma versão invalidada sempre que papel ou vínculo mudam.
-- `is_superuser` passa por cima de tudo (decisão 14).
+- Código e views: `user.has_perm("subjects.edit", subject)`, pelo
+  `access.backends.AccessBackend` (o Django já aceita permissão por objeto nesse
+  formato). Sem objeto, vale só o que foi concedido no sistema. Telas usam o
+  `PermissionRequiredMixin` do Django normalmente.
+- API: `HasPerm("chave")` (no sistema; `read=` para outra permissão nos métodos de
+  leitura) e `ScopedPerm("chave")` (no objeto da view, com herança).
+- Templates: no sistema, a variável `perms` do Django (`{% if perms.core.manage_settings %}`);
+  num objeto, `{% load access %}{% has_perm "subjects.edit" subject as can %}`. Elas só
+  escondem botões; quem decide é a view ou a API.
+- Menus: `resolver.has_perm_anywhere(user, chave)` (ex.: analytics para quem coordena
+  alguma categoria). Listas: `resolver.scope_ids_with_perm(user, chave, "subject")`
+  devolve os ids com vínculo direto (ou `None` = todos), base dos filtros de queryset
+  que cada app acadêmico vai oferecer.
+- Desempenho: os vínculos do usuário são carregados numa consulta e ficam em cache por
+  usuário e por versão; qualquer mudança em papel ou vínculo incrementa a versão
+  (sinais de modelo), e dentro da requisição o resultado fica no próprio objeto.
+- Usuário inativo não tem permissão nenhuma; `is_superuser` passa por cima de tudo
+  (decisão 14).
+- Chave fora do catálogo levanta erro na hora, para erro de digitação não virar
+  "sem permissão" silencioso.
 
 ### O que não é permissão
 
@@ -239,8 +262,26 @@ essas regras.
 ### Papéis padrão
 
 Criados por migração de dados, reproduzem a v1 com `deny_category_edition` e
-`deny_subject_edition` desligados (o padrão da v1). A lista final de chaves é definida
-em cada etapa, conforme os apps forem implementados.
+`deny_subject_edition` desligados (o padrão da v1). **Administrador e Suporte** já
+existem (`access/migrations/0002_default_roles.py`). **Coordenador, Professor e
+Estudante** dependem dos escopos de categoria e disciplina e são criados pela migração
+da estrutura acadêmica (etapa 4), junto com as permissões daqueles apps.
+
+`createsuperuser` também vincula o usuário ao papel Administrador, para o sistema não
+começar sem administrador.
+
+Permissões declaradas hoje (todas de escopo sistema):
+
+| Chave | O que libera | v1 |
+|---|---|---|
+| `core.manage_settings` | tela e API de configurações | `is_staff` |
+| `core.access_maintenance` | entrar durante o modo manutenção | `is_staff` |
+| `accounts.view_users` | ver a lista e o cadastro de usuários | `is_staff` |
+| `accounts.manage_users` | criar, editar, desativar e excluir usuários | `is_staff` |
+| `access.manage_roles` | criar, editar e remover papéis | (não existia) |
+| `access.assign_roles` | vincular e desvincular usuários de papéis | (não existia) |
+| `audit.view` | consultar o registro de ações | (Elastic, sem controle) |
+| `support.attend` | receber os pedidos de suporte | `is_support` |
 
 | Papel | Escopo | Permissões (resumo) | v1 |
 |---|---|---|---|
@@ -272,7 +313,14 @@ continua não afetando o coordenador.
   esse papel. O `is_superuser` continua como recuperação.
 - **Remoção de papel em uso:** bloqueada; a tela oferece mover os vínculos para outro
   papel do mesmo escopo.
+- **Desativação:** desativar o último administrador ativo é recusado (tela e API).
+- **Escopo fixo:** o escopo de um papel não muda depois de criado.
 - **Impacto visível:** a tela de papéis mostra quantos usuários cada alteração afeta
   antes de salvar.
+- **Telas:** `/papeis/` (lista, criação, edição com permissões agrupadas por app e
+  filtradas pelo escopo, remoção com mudança de vínculos) e `/usuarios/` (busca,
+  cadastro, edição, papéis no sistema, exclusão com os impedimentos).
+- **Erros na API:** `AccessError` vira `{"detail", "code"}`; `protected`, `in_use`,
+  `last_admin` e `duplicate` respondem 409, o resto 400.
 - **Auditoria:** criação, alteração e remoção de papéis e vínculos são registradas no
   log de ações (etapa 2).

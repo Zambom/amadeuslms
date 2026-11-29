@@ -193,12 +193,10 @@ class TestApiEvents:
         target_id = response.json()["id"]
         detail = reverse("api:user-detail", args=[target_id])
         api_client.patch(detail, {"last_name": "Novo", "password": "Outra-Senha-456"})
-        api_client.post(reverse("api:user-make-support", args=[target_id]))
         api_client.delete(detail)
         assert events() == [
             "user/create/user",
             "user/update/user",
-            "user/make_support/user",
             "user/delete/user",
         ]
         update = ActionLog.objects.get(action="update")

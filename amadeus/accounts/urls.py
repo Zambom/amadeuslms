@@ -6,7 +6,7 @@ from . import views
 app_name = "accounts"
 urlpatterns = [
     path("entrar/", views.LoginView.as_view(), name="login"),
-    path("sair/", auth_views.LogoutView.as_view(), name="logout"),  # somente POST
+    path("sair/", views.LogoutView.as_view(), name="logout"),  # somente POST
     path("cadastro/", views.SignupView.as_view(), name="signup"),
     path("perfil/", views.ProfileView.as_view(), name="profile"),
     path("perfil/editar/", views.ProfileEditView.as_view(), name="profile_edit"),
@@ -16,7 +16,7 @@ urlpatterns = [
     path("senha/alterar/", views.PasswordChangeView.as_view(), name="password_change"),
     path(
         "senha/recuperar/",
-        auth_views.PasswordResetView.as_view(
+        views.PasswordResetView.as_view(
             template_name="registration/password_reset_form.html",
             email_template_name="registration/password_reset_email.txt",
             subject_template_name="registration/password_reset_subject.txt",

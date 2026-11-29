@@ -49,3 +49,22 @@ form.inline { display: inline; }
 .session-dialog .actions { display: flex; gap: .75rem; justify-content: flex-end; margin-top: 1.25rem; }
 button.secondary { background: var(--color-surface); color: var(--color-text); border: 1px solid #c8d0da; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Listas e gestão */
+.page-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+a.button { background: var(--color-primary); color: var(--color-primary-contrast); border-radius: var(--radius); padding: .5rem 1rem; text-decoration: none; }
+.table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+.table th, .table td { text-align: left; padding: .55rem .5rem; border-bottom: 1px solid #e3e7ed; vertical-align: top; }
+.table th { font-weight: 600; color: var(--color-muted); font-size: .9rem; }
+.badge { display: inline-block; background: #e6f0fb; color: var(--color-primary); border-radius: 999px; padding: .05rem .55rem; font-size: .8rem; }
+.muted { color: var(--color-muted); }
+.search input { width: 100%; max-width: 24rem; padding: .5rem .7rem; border: 1px solid #c5ccd6; border-radius: var(--radius); font: inherit; }
+.pager { display: flex; gap: 1rem; margin-top: 1rem; align-items: center; }
+.card + .card { margin-top: 1.25rem; }
+fieldset.plain { border: 0; padding: 0; margin: 0; }
+.plain-list { list-style: none; padding: 0; }
+.plain-list li { padding: .35rem 0; }
+.inline-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.inline-form select { padding: .45rem .6rem; border: 1px solid #c5ccd6; border-radius: var(--radius); font: inherit; }
+button.danger-link { color: var(--color-danger); margin-left: .5rem; }
+.field input[type="checkbox"] { align-self: flex-start; width: auto; }

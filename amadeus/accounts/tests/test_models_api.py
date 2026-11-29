@@ -28,14 +28,17 @@ class TestUserModel:
         )
         assert user.email == "maria@x.com"
 
-    def test_only_one_support_user(self):
-        a, b = UserFactory(), UserFactory()
-        a.make_support()
-        b.make_support()
-        a.refresh_from_db()
-        assert not a.is_support and b.is_support
-        with pytest.raises(IntegrityError):
-            User.objects.filter(pk=a.pk).update(is_support=True)
+    def test_support_attendants_come_from_roles(self):
+        """Mudança 15: vários atendentes, por quem tem `support.attend`."""
+        from amadeus.access.models import Role, RoleAssignment
+        from amadeus.accounts.services import support_attendants
+
+        a, b, inactive = UserFactory(), UserFactory(), UserFactory(is_active=False)
+        support = Role.objects.get(slug="support")
+        for u in (a, b, inactive):
+            RoleAssignment.objects.create(user=u, role=support)
+        UserFactory()  # sem papel
+        assert set(support_attendants()) == {a, b}
 
     def test_image_url_falls_back_to_default(self):
         assert UserFactory.build().image_url.endswith("img/no_image.svg")
@@ -100,8 +103,11 @@ class TestUserAPI:
         )
         assert response.status_code == 400
 
-    def test_cannot_delete_admin(self, api_client, admin_user):
-        other_admin = UserFactory(is_staff=True)
+    def test_cannot_delete_user_with_roles(self, api_client, admin_user):
+        from amadeus.access.models import Role, RoleAssignment
+
+        other_admin = UserFactory()
+        RoleAssignment.objects.create(user=other_admin, role=Role.objects.get(slug="support"))
         api_client.force_authenticate(admin_user)
         response = api_client.delete(reverse("api:user-detail", args=[other_admin.pk]))
         assert response.status_code == 409
@@ -112,11 +118,25 @@ class TestUserAPI:
         results = api_client.get(self.list_url, {"search": "zuleica"}).json()["results"]
         assert [r["first_name"] for r in results] == ["Zuleica"]
 
-    def test_make_support(self, api_client, admin_user, user):
+    def test_user_shows_roles(self, api_client, admin_user):
         api_client.force_authenticate(admin_user)
-        response = api_client.post(reverse("api:user-make-support", args=[user.pk]))
-        assert response.status_code == 200
-        assert response.json()["is_support"] is True
+        data = api_client.get(reverse("api:user-detail", args=[admin_user.pk])).json()
+        assert [r["role"] for r in data["roles"]] == ["admin"]
+        assert "is_support" not in data
+
+    def test_view_users_is_read_only(self, api_client, make_user_with_perms, user):
+        viewer = make_user_with_perms("accounts.view_users")
+        api_client.force_authenticate(viewer)
+        assert api_client.get(self.list_url).status_code == 200
+        detail = reverse("api:user-detail", args=[user.pk])
+        assert api_client.patch(detail, {"last_name": "X"}).status_code == 403
+
+    def test_cannot_deactivate_last_admin(self, api_client, admin_user):
+        api_client.force_authenticate(admin_user)
+        detail = reverse("api:user-detail", args=[admin_user.pk])
+        response = api_client.patch(detail, {"is_active": False})
+        assert response.status_code == 409
+        assert response.json()["code"] == "last_admin"
 
 
 class TestMeAPI:

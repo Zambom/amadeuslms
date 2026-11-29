@@ -1,9 +1,8 @@
 """Regras de exclusão de conta.
 
 Legado (docs/legado/01-nucleo-usuarios.md, regra 30): um usuário só pode ser
-excluído se não tiver vínculos (administrador, coordenador de categoria,
-professor ou estudante de disciplina). Cada módulo acadêmico registra aqui a
-sua verificação de vínculo conforme for reimplementado.
+excluído se não tiver vínculos. Na v2 (mudança 17), qualquer vínculo de papel
+impede a exclusão. Outros módulos podem registrar aqui verificações próprias.
 """
 
 from collections.abc import Callable
@@ -21,8 +20,22 @@ def register_dependency_check(check: DependencyCheck) -> DependencyCheck:
 
 
 @register_dependency_check
-def _is_admin(user):
-    return _("é administrador do sistema") if user.is_staff else None
+def _is_superuser(user):
+    return _("é a conta de emergência (superusuário)") if user.is_superuser else None
+
+
+@register_dependency_check
+def _has_roles(user):
+    """Mudança 17: qualquer vínculo de papel impede a exclusão (v1: admin, coordenador,
+    professor ou estudante)."""
+    from amadeus.access.models import RoleAssignment
+
+    names = sorted(
+        set(RoleAssignment.objects.filter(user=user).values_list("role__name", flat=True))
+    )
+    if not names:
+        return None
+    return _("possui papéis: %(roles)s") % {"roles": ", ".join(names)}
 
 
 def deletion_blockers(user) -> list[str]:

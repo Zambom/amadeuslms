@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "amadeus.core",
     "amadeus.accounts",
     "amadeus.audit",
+    "amadeus.access",
 ]
 
 MIDDLEWARE = [
@@ -100,7 +101,10 @@ CACHES = {
 
 # Autenticação ---------------------------------------------------------------
 AUTH_USER_MODEL = "accounts.User"
-AUTHENTICATION_BACKENDS = ["amadeus.accounts.backends.EmailBackend"]
+AUTHENTICATION_BACKENDS = [
+    "amadeus.accounts.backends.EmailBackend",
+    "amadeus.access.backends.AccessBackend",
+]
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "core:home"
 LOGOUT_REDIRECT_URL = "accounts:login"
@@ -169,6 +173,7 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 20,
     "DEFAULT_THROTTLE_RATES": {"auth": env("API_AUTH_THROTTLE", default="10/min")},
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "amadeus.access.api.exceptions.exception_handler",
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "Amadeus LMS API",

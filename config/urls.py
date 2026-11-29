@@ -7,6 +7,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 urlpatterns = [
     path("", include("amadeus.core.urls")),
     path("contas/", include("amadeus.accounts.urls")),
+    path("", include("amadeus.access.urls")),
     path("admin/", admin.site.urls),
     # API REST
     path("api/v1/", include("config.api_urls")),

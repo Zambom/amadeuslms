@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% load i18n %}
+{% block content %}
+<section class="card">
+  <h1>{% if role %}{% blocktranslate with name=role.name %}Papel: {{ name }}{% endblocktranslate %}{% else %}{% translate "Novo papel" %}{% endif %}</h1>
+  <form method="post">{% csrf_token %}
+    {% for error in form.non_field_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+    {% for field in form %}{% if field.name != "permissions" %}
+      <div class="field{% if field.errors %} has-error{% endif %}">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+        {% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}
+      </div>
+    {% endif %}{% endfor %}
+    <h2>{% translate "Permissões" %}</h2>
+    {% include "access/_role_permissions.html" %}
+    {% if role %}
+      <p class="alert alert-warning" role="status">
+        {% blocktranslate count n=members|length %}Esta alteração vale imediatamente para {{ n }} usuário com este papel.{% plural %}Esta alteração vale imediatamente para {{ n }} usuários com este papel.{% endblocktranslate %}
+      </p>
+    {% endif %}
+    <button type="submit">{% translate "Salvar" %}</button>
+    <a href="{% url 'access:role_list' %}">{% translate "Cancelar" %}</a>
+  </form>
+</section>
+{% if role %}
+<section class="card">
+  <h2>{% translate "Usuários com este papel" %}</h2>
+  {% for a in members %}
+    <p><a href="{% url 'access:user_edit' a.user_id %}">{{ a.user.display_name }}</a> <small class="muted">{{ a.user.email }}{% if a.scope_id %} · {{ a.scope_type }} {{ a.scope_id }}{% endif %}</small></p>
+  {% empty %}
+    <p class="muted">{% translate "Nenhum usuário." %}</p>
+  {% endfor %}
+</section>
+{% else %}
+<script>
+  // Ao trocar o escopo, recarrega a lista de permissões válidas para ele (HTMX).
+  document.addEventListener("DOMContentLoaded", function () {
+    var select = document.getElementById("id_scope");
+    if (!select) return;
+    select.setAttribute("hx-get", "{% url 'access:role_create' %}");
+    select.setAttribute("hx-target", "#role-permissions");
+    select.setAttribute("hx-swap", "outerHTML");
+    select.setAttribute("hx-trigger", "change");
+    if (window.htmx) htmx.process(select);
+  });
+</script>
+{% endif %}
+{% endblock %}

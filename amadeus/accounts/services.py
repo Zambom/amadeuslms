@@ -9,17 +9,18 @@ MAINTENANCE_MESSAGE = _("Sistema em manutenção. Tente novamente mais tarde.")
 def ensure_can_login(user) -> None:
     """Regras de negócio aplicadas a todo login (web e API).
 
-    - Em modo manutenção, somente administradores entram.
+    - Em modo manutenção, só entra quem tem `core.access_maintenance` (v1: is_staff).
     """
-    if system_config.get("core.maintenance_mode") and not user.is_staff:
+    if system_config.get("core.maintenance_mode") and not user.has_perm("core.access_maintenance"):
         raise ValidationError(MAINTENANCE_MESSAGE, code="maintenance")
 
 
-def designate_support(user, *, actor):
-    """Define `user` como o único usuário de suporte e registra o evento."""
-    from amadeus.audit.services import record
+def support_attendants():
+    """Usuários ativos que recebem os pedidos de suporte (permissão `support.attend`).
 
-    from .events import COMPONENT, target
+    Legado: um único `is_support` (docs/legado/01, regras 33 e 34). Agora qualquer
+    papel pode conceder a permissão, com vários atendentes (mudança 15).
+    """
+    from amadeus.access.resolver import users_with_perm
 
-    user.make_support()
-    record(COMPONENT, "make_support", "user", actor=actor, context=target(user))
+    return users_with_perm("support.attend")
