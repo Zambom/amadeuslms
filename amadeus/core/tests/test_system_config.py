@@ -30,8 +30,11 @@ class TestCatalog:
         assert system_config.all_values() == {
             "core.maintenance_mode": False,  # v1: maintence=False
             "accounts.allow_signup": True,  # v1: allow_register=False
+            "audit.retention_days": 0,  # v1: logs guardados para sempre
             "accounts.allow_email_change": False,  # v1: deny_email_change=True
             "accounts.allow_social_name_change": False,  # v1: deny_socialname_change=True
+            "accounts.session_idle_timeout": 60,  # v1: SESSION_SECURITY_EXPIRE_AFTER=3600
+            "accounts.session_warning_before": 5,  # v1: SESSION_SECURITY_WARN_AFTER=3300
         }
 
     def test_no_rows_until_changed(self):
@@ -112,6 +115,15 @@ class TestReadWrite:
         assert grouped["core"]["maintenance_mode"] is False
 
 
+def _numeric_fields():
+    """Campos numéricos com o valor atual: são obrigatórios no POST da tela."""
+    return {
+        d.key.replace(".", "__"): str(system_config.get(d.key))
+        for d in system_config.definitions()
+        if d.type == "integer"
+    }
+
+
 class TestWebPage:
     url = reverse("core:system_config")
 
@@ -125,7 +137,7 @@ class TestWebPage:
         assert page.status_code == 200
         assert "Permitir auto-cadastro de usuários" in page.content.decode()
         # Checkbox desmarcado = ausente no POST; mantém os outros como estão.
-        response = client.post(self.url, {"core__maintenance_mode": "on"})
+        response = client.post(self.url, {"core__maintenance_mode": "on", **_numeric_fields()})
         assert response.status_code == 302
         assert system_config.get("core.maintenance_mode") is True
         assert system_config.get("accounts.allow_signup") is False
@@ -133,7 +145,8 @@ class TestWebPage:
 
     def test_unchanged_values_are_not_written(self, client, admin_user):
         client.force_login(admin_user)
-        client.post(self.url, {"accounts__allow_signup": "on"})
+        response = client.post(self.url, {"accounts__allow_signup": "on", **_numeric_fields()})
+        assert response.status_code == 302
         assert not Setting.objects.exists()
 
     def test_login_page_hides_signup_link_when_disabled(self, client):

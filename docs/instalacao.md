@@ -73,6 +73,19 @@ docker compose exec -T db pg_restore -U amadeus -d amadeus --clean < backup_AAAA
 
 Os arquivos enviados pelos usuários ficam no volume `media`.
 
+## Retenção do registro de ações
+
+Por padrão o registro de ações (auditoria) é guardado para sempre. Para limitar, defina
+"Guardar registros de ações por (dias)" em **Configurações** e agende o expurgo diário
+no servidor, por exemplo no crontab:
+
+```cron
+30 3 * * * cd /opt/amadeus && docker compose -f compose.yaml -f compose.prod.yaml exec -T web python manage.py purge_audit_logs
+```
+
+Use `--dry-run` para ver quantos registros seriam apagados. O agendamento passa a ser
+feito pela própria aplicação numa etapa futura (ver `docs/roadmap.md`).
+
 ## Variáveis de ambiente
 
 Todas estão comentadas em [`.env.example`](../.env.example).

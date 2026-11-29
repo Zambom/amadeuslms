@@ -10,21 +10,24 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from amadeus.accounts import events
 from amadeus.accounts.models import User
-from amadeus.accounts.services import ensure_can_login
-from amadeus.accounts.services_deletion import deletion_blockers
+from amadeus.accounts.services import designate_support, ensure_can_login
+from amadeus.accounts.services_deletion import delete_user
+from amadeus.audit.coverage import AuditCoverageMixin
 from amadeus.core.permissions import IsSystemAdmin
 
 from .serializers import AdminUserSerializer, MeSerializer, TokenRequestSerializer
 
 
-class ObtainTokenView(APIView):
+class ObtainTokenView(AuditCoverageMixin, APIView):
     """Troca e-mail e senha por um token de API.
 
     A identidade nas demais chamadas vem SEMPRE do token (no legado vinha de um
     campo `email` no corpo da requisição).
     """
 
+    audit_events = {"post": "user/access/system"}
     permission_classes = [AllowAny]
     authentication_classes = []
     throttle_classes = [ScopedRateThrottle]
@@ -42,12 +45,21 @@ class ObtainTokenView(APIView):
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages[0]}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         token, _created = Token.objects.get_or_create(user=user)
+        events.token_issued(user)
         return Response({"token": token.key})
 
 
-class UserViewSet(viewsets.ModelViewSet):
+class UserViewSet(AuditCoverageMixin, viewsets.ModelViewSet):
     """Gestão de usuários (administradores) e do próprio perfil (`/users/me/`)."""
 
+    audit_events = {
+        "create": "user/create/user",
+        "update": "user/update/user",
+        "partial_update": "user/update/user",
+        "destroy": "user/delete/user",
+        "me": "user/edit_profile/user",
+        "make_support": "user/make_support/user",
+    }
     queryset = User.objects.all()
     serializer_class = AdminUserSerializer
     permission_classes = [IsSystemAdmin]
@@ -55,9 +67,19 @@ class UserViewSet(viewsets.ModelViewSet):
     ordering_fields = ["first_name", "last_name", "social_name", "email", "date_joined"]
     filterset_fields = ["is_staff", "is_active", "is_support"]
 
+    def perform_create(self, serializer):
+        events.user_created(self.request.user, serializer.save())
+
+    def perform_update(self, serializer):
+        data = serializer.validated_data
+        user = serializer.save()
+        events.user_updated(
+            self.request.user, user, fields=data, password_changed=bool(data.get("password"))
+        )
+
     def destroy(self, request, *args, **kwargs):
         user = self.get_object()
-        blockers = deletion_blockers(user)
+        blockers = delete_user(user, actor=request.user)
         if blockers:
             return Response(
                 {
@@ -66,9 +88,6 @@ class UserViewSet(viewsets.ModelViewSet):
                 },
                 status=status.HTTP_409_CONFLICT,
             )
-        if user.image:
-            user.image.delete(save=False)
-        user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(responses=MeSerializer)
@@ -89,10 +108,11 @@ class UserViewSet(viewsets.ModelViewSet):
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        events.profile_updated(request.user, channel="api", fields=serializer.validated_data)
         return Response(serializer.data)
 
     @action(detail=True, methods=["post"], url_path="make-support")
     def make_support(self, request, pk=None):
         user = self.get_object()
-        user.make_support()
+        designate_support(user, actor=request.user)
         return Response(self.get_serializer(user).data)

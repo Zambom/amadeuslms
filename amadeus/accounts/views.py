@@ -2,16 +2,19 @@ from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext_lazy as _
 from django.views import View
+from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import CreateView, DetailView, UpdateView
 
 from amadeus.core import system_config
 
+from . import events, session
 from .forms import DeleteAccountForm, LoginForm, ProfileForm, SignupForm
-from .services_deletion import deletion_blockers
+from .services_deletion import delete_user, deletion_blockers
 
 
 class LoginView(auth_views.LoginView):
@@ -35,6 +38,7 @@ class SignupView(CreateView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
+        events.signed_up(self.object)
         messages.success(self.request, _("Usuário cadastrado com sucesso!"))
         return response
 
@@ -56,8 +60,10 @@ class ProfileEditView(LoginRequiredMixin, UpdateView):
         return self.request.user
 
     def form_valid(self, form):
+        response = super().form_valid(form)
+        events.profile_updated(self.request.user, channel="web", fields=form.changed_data)
         messages.success(self.request, _("Perfil atualizado com sucesso!"))
-        return super().form_valid(form)
+        return response
 
 
 class PasswordChangeView(auth_views.PasswordChangeView):
@@ -65,8 +71,17 @@ class PasswordChangeView(auth_views.PasswordChangeView):
     success_url = reverse_lazy("accounts:profile")
 
     def form_valid(self, form):
+        response = super().form_valid(form)
+        events.password_changed(self.request.user, channel="web")
         messages.success(self.request, _("Senha alterada com sucesso!"))
-        return super().form_valid(form)
+        return response
+
+
+class PasswordResetConfirmView(auth_views.PasswordResetConfirmView):
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        events.password_reset(form.user, channel="web")
+        return response
 
 
 class DeleteAccountView(LoginRequiredMixin, View):
@@ -77,17 +92,53 @@ class DeleteAccountView(LoginRequiredMixin, View):
 
     def post(self, request):
         form = DeleteAccountForm(request.user, request.POST)
-        blockers = deletion_blockers(request.user)
-        if blockers or not form.is_valid():
+        if not form.is_valid():
             return self._render(form, status=400)
-        user = request.user
-        logout(request)
-        if user.image:
-            user.image.delete(save=False)
-        user.delete()
+        blockers = delete_user(
+            request.user, actor=request.user, before_delete=lambda: logout(request)
+        )
+        if blockers:
+            return self._render(form, status=400)
         messages.success(request, _("Sua conta foi excluída."))
         return redirect("accounts:login")
 
     def _render(self, form, status=200):
         context = {"form": form, "blockers": deletion_blockers(self.request.user)}
         return render(self.request, self.template_name, context, status=status)
+
+
+def _session_state(request, status=200):
+    if not request.user.is_authenticated:
+        return JsonResponse(
+            {
+                "authenticated": False,
+                "expired": request.session_expired,
+                "login_url": reverse("accounts:login"),
+            },
+            status=401,
+        )
+    return JsonResponse(
+        {
+            "authenticated": True,
+            "remaining": session.remaining_seconds(request.session),
+            "timeout": session.idle_timeout_seconds(),
+            "warning": session.warning_seconds(),
+        },
+        status=status,
+    )
+
+
+@require_GET
+def session_status(request):
+    """Tempo restante da sessão. Não conta como atividade (ver `SessionIdleMiddleware`)."""
+    return _session_state(request)
+
+
+@require_POST
+def session_renew(request):
+    """Renova a sessão: botão "Continuar conectado" e atividade informada pela página.
+
+    A renovação em si é feita pelo middleware, que registra a atividade em toda
+    requisição autenticada (exceto a de consulta).
+    """
+    return _session_state(request)

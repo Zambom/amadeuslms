@@ -24,6 +24,7 @@ amadeus/
   core/            catálogo de configurações (system_config), base comum, saúde, permissões base
   access/          (etapa 3) catálogo de permissões, papéis, vínculos e verificação de acesso
   accounts/        usuário (login por e-mail), perfil, senha, API de usuários
+  audit/           registro de ações (auditoria e base dos indicadores), API de consulta, expurgo
 templates/         templates globais (base, login, perfil)
 static/            CSS (com tokens de tema), JS (HTMX), imagens
 docker/            Dockerfile e entrypoint
@@ -76,6 +77,104 @@ Configurações atuais:
 | `accounts.allow_signup` | booleano | `true` | `Security.allow_register` (sentido invertido) |
 | `accounts.allow_email_change` | booleano | `false` | `Security.deny_email_change` (invertido) |
 | `accounts.allow_social_name_change` | booleano | `false` | `Security.deny_socialname_change` (invertido) |
+
+## Registro de ações (auditoria)
+
+Substitui o app `log` da v1 e o espelhamento no Elasticsearch
+(`docs/legado/05-comunicacao-analytics.md`).
+
+- **Modelo**: `audit.ActionLog`, somente inserção. A instância recusa `save()` de um
+  registro existente e `delete()`. Só o expurgo por retenção apaga registros.
+- **Campos**: `created_at`; `actor` (FK com `SET_NULL`) mais cópia de `actor_email` e
+  `actor_name`; `component`, `action` e `resource` (taxonomia da v1); colunas de escopo
+  `category_id`, `subject_id`, `topic_id`, `resource_id` e `resource_type`, sem FK para
+  o registro sobreviver à exclusão do objeto; `context` (JSON) para o restante.
+- **Gravação**: sempre por `amadeus.audit.services.record(...)`. Usa savepoint: uma
+  falha de banco ao gravar vai para o log da aplicação e não derruba a ação do usuário.
+  Se a ação for desfeita, o registro também é.
+- **Sem acoplamento invertido**: o `core` não importa a auditoria. Ele emite o sinal
+  `system_config.settings_changed` (dentro da transação, para o registro ser desfeito junto
+  se a alteração for desfeita; só com o que mudou e com segredos mascarados), e a auditoria escuta. Login e logout vêm dos sinais do Django.
+- **Índices**: `(actor, -created_at)`; `(subject_id, created_at)` e
+  `(category_id, created_at)` parciais; `(resource_type, resource_id, created_at)` para
+  `component = 'resources'`; `(component, action, created_at)`; BRIN em `created_at`.
+  Cobrem as 18 consultas do Elastic mapeadas no inventário 05. Se o volume crescer,
+  o próximo passo é particionar por mês.
+- **Consulta**: API `GET /api/v1/audit-logs/` (admin, paginação por cursor) e Django
+  admin só leitura, sem `COUNT(*)` na listagem.
+- **Retenção**: configuração `audit.retention_days` (0 = para sempre, como na v1) e
+  comando `python manage.py purge_audit_logs [--dry-run]`, que apaga em lotes. O
+  agendamento automático vem na etapa 6; até lá, rode por cron no servidor.
+
+### Como registrar um evento
+
+A gravação é sempre `audit.services.record(...)`, mas **quem chama** depende do tipo de evento:
+
+| Tipo | Como | Exemplo |
+|---|---|---|
+| Mudança de dados com intenção | Dentro do serviço (ou em `<app>/events.py`), nunca na view. Tela e API herdam o mesmo registro | `accounts/events.py`, `services_deletion.delete_user`, `services.designate_support` |
+| Acesso e uso (ver, abrir, assistir) | Declarativo na view: `@audited(...)` ou `AuditedViewMixin` (`audit/decorators.py`), com o escopo extraído dos argumentos da URL | `@audited("resources", "view", "pdf", scope={"subject_id": "subject_id"})` |
+| CRUD de modelo simples, sem regra própria | Adesão explícita por modelo: `registry.register_model(...)` em `<app>/audit.py` (`audit/registry.py`); o usuário vem de `AuditActorMiddleware` | `register_model(Tag, component="tags", resource="tag", fields=["name"])` |
+
+Não usamos middleware que registra toda requisição nem gatilhos no banco: o primeiro
+gera volume sem significado para analytics, e nenhum dos dois sabe a intenção da ação.
+Limite dos sinais de modelo: `queryset.update()` e `bulk_create()` não os disparam.
+
+**Cobertura da API.** Toda view da API que aceita POST, PUT, PATCH ou DELETE herda
+`AuditCoverageMixin` e declara, por ação, o evento em `audit_events` ou o motivo da
+isenção em `audit_exempt` (`audit/coverage.py`). Um teste percorre as rotas de
+`/api/v1/` e falha se alguma rota mutável não declarar nenhum dos dois. Nos testes
+(`AUDIT_ENFORCE_COVERAGE`), uma chamada bem-sucedida que declarou o evento e não o
+gravou também falha. Uma ação que responde com sucesso sem alterar nada chama
+`self.audit_noop()`. Em produção a verificação fica desligada.
+
+**Lacunas conhecidas** (também em `docs/roadmap.md`): o teste cobre a API, não as views
+de tela; alterações feitas pelo Django admin não são registradas (o admin de usuários
+é editável; as configurações e os próprios registros são só leitura).
+
+Eventos registrados hoje:
+
+| Evento | Quando | Contexto |
+|---|---|---|
+| `user/access/system` | login web e emissão de token da API | `channel` |
+| `user/logout/system` | logout voluntário | `channel` |
+| `user/session_expired/system` | sessão encerrada por inatividade (ver [Sessão](#sessão-e-expiração-por-inatividade)) | `last_activity`, `expired_at`, `idle_timeout_minutes` |
+| `user/signup/user` | auto-cadastro | `user_*` |
+| `user/edit_profile/user` | edição do perfil (tela e `/users/me/`) | `channel`, `fields` |
+| `user/change_password/user` | troca de senha logado | `channel` |
+| `user/reset_password/user` | redefinição de senha pelo link do e-mail | `channel` |
+| `user/remove_account/user` | tentativa de excluir a própria conta (senha correta) | `user_*`, `dependencies` |
+| `user/create/user`, `user/update/user` | admin cria ou altera usuário pela API | `user_*`; no update, `fields` e `password_changed` |
+| `user/delete/user` | tentativa de exclusão pelo admin | `user_*`, `dependencies` |
+| `user/make_support/user` | admin designa o suporte | `user_*` |
+| `core/update/settings` | alteração de configurações do sistema | `changes` (`old`/`new` por chave) |
+
+## Sessão e expiração por inatividade
+
+Regra de negócio da v1 (inventário 01, regras 14 e 20), antes feita pelo
+`django-session-security`, agora sem dependência externa.
+
+- **Servidor** (`amadeus/accounts/session.py`): o `SessionIdleMiddleware` guarda na
+  sessão o horário da última atividade e, quando o prazo passa, grava
+  `user/session_expired/system`, encerra a sessão (sem disparar `user_logged_out`, para
+  não contar também como logout) e manda para o login com aviso. Só atua em sessões
+  do navegador; chamadas com token da API não passam por ele.
+- **Rotas**: `GET /contas/sessao/estado/` devolve o tempo restante e **não** conta como
+  atividade; `POST /contas/sessao/renovar/` renova. Sem sessão válida, as duas
+  respondem 401 com `expired` e `login_url`.
+- **Página** (`static/js/session-timeout.js`, incluído no layout para usuários logados):
+  na hora do aviso confirma o tempo no servidor (outra aba pode ter renovado), mostra
+  o modal com contagem regressiva e os botões "Continuar conectado" e "Sair", e vai
+  para o login quando o servidor encerra a sessão. Teclado, mouse, rolagem e toque
+  contam como atividade (como na v1), informados ao servidor no máximo uma vez por
+  minuto; com o aviso aberto, só os botões contam. Esc equivale a continuar.
+- **Tempos**: configurações `accounts.session_idle_timeout` (padrão 60 min) e
+  `accounts.session_warning_before` (padrão 5 min), iguais à v1. O tempo efetivo é
+  limitado por `SESSION_COOKIE_AGE` (teto absoluto, padrão 24 h). A sessão termina ao
+  fechar o navegador (`SESSION_EXPIRE_AT_BROWSER_CLOSE`, padrão ligado).
+- **Limite conhecido**: quem fecha a aba e não volta só tem a expiração registrada
+  quando acessar de novo (com `expired_at` correto). Uma tarefa agendada na etapa 6
+  vai registrar as sessões vencidas que ninguém reabriu.
 
 ## Papéis e permissões
 

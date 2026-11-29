@@ -4,6 +4,8 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from amadeus.audit.coverage import AuditCoverageMixin
+
 from . import system_config
 from .permissions import IsSystemAdmin
 
@@ -36,7 +38,7 @@ def _serialize(definitions):
     ]
 
 
-class SystemConfigView(APIView):
+class SystemConfigView(AuditCoverageMixin, APIView):
     """Configurações do sistema (somente administradores).
 
     GET lista o catálogo com os valores atuais (filtro opcional `?group=`).
@@ -44,6 +46,7 @@ class SystemConfigView(APIView):
     e nada é gravado se alguma chave ou valor for inválido.
     """
 
+    audit_events = {"patch": "core/update/settings"}
     permission_classes = [IsSystemAdmin]
 
     @extend_schema(
@@ -63,9 +66,12 @@ class SystemConfigView(APIView):
             return Response(
                 {"detail": "Envie um objeto {chave: valor}."}, status=status.HTTP_400_BAD_REQUEST
             )
+        before = system_config.all_values()
         try:
             changed = system_config.set_many(request.data, user=request.user)
         except ValidationError as exc:
             return Response(exc.message_dict, status=status.HTTP_400_BAD_REQUEST)
+        if all(before[key] == value for key, value in changed.items()):
+            self.audit_noop()  # nada mudou, então não há o que registrar
         definitions = [system_config.definition(key) for key in sorted(changed)]
         return Response(_serialize(definitions))

@@ -13,3 +13,13 @@ def ensure_can_login(user) -> None:
     """
     if system_config.get("core.maintenance_mode") and not user.is_staff:
         raise ValidationError(MAINTENANCE_MESSAGE, code="maintenance")
+
+
+def designate_support(user, *, actor):
+    """Define `user` como o único usuário de suporte e registra o evento."""
+    from amadeus.audit.services import record
+
+    from .events import COMPONENT, target
+
+    user.make_support()
+    record(COMPONENT, "make_support", "user", actor=actor, context=target(user))

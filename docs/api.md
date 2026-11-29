@@ -26,4 +26,6 @@ manutenção, só administradores recebem token (demais: 503).
 | GET, PUT, PATCH, DELETE | `/users/{id}/` | admin | Senha em branco mantém a atual. DELETE devolve 409 se houver vínculos |
 | POST | `/users/{id}/make-support/` | admin | Define o único usuário de suporte |
 | GET | `/settings/` | admin | Catálogo de configurações com valor atual, padrão, tipo e rótulo. Filtro `?group=<app>` |
+| GET | `/audit-logs/` | admin | Registro de ações, só leitura. Filtros: `actor`, `component`, `action`, `resource`, `category_id`, `subject_id`, `topic_id`, `resource_id`, `resource_type`, `created_after`, `created_before` (ISO 8601, intervalo `[after, before)`). Paginação por cursor (`?cursor=`, `?page_size=` até 500; padrão 50), mais recentes primeiro |
+| GET | `/audit-logs/{id}/` | admin | Um registro |
 | PATCH | `/settings/` | admin | Corpo `{"<app>.<nome>": valor, ...}`. Valida tudo antes; se algo for inválido, devolve 400 e não grava nada |

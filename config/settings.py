@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     # Amadeus
     "amadeus.core",
     "amadeus.accounts",
+    "amadeus.audit",
 ]
 
 MIDDLEWARE = [
@@ -52,6 +53,8 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "amadeus.audit.middleware.AuditActorMiddleware",
+    "amadeus.accounts.session.SessionIdleMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
 ]
@@ -71,6 +74,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "amadeus.core.context_processors.system_settings",
+                "amadeus.accounts.context_processors.session_timeout",
             ],
         },
     },
@@ -110,9 +114,14 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-# Sessão expira após 1 h de inatividade (regra herdada do legado).
-SESSION_COOKIE_AGE = env.int("SESSION_COOKIE_AGE", default=3600)
+# Sessão: a expiração por inatividade (com aviso em tela) é feita por
+# `amadeus.accounts.session.SessionIdleMiddleware`, com o tempo definido na configuração
+# do sistema `accounts.session_idle_timeout`. SESSION_COOKIE_AGE é só o teto absoluto
+# (registro da sessão no banco) e limita esse tempo. Legado: a sessão também terminava
+# ao fechar o navegador (docs/legado/01-nucleo-usuarios.md, regra 20).
+SESSION_COOKIE_AGE = env.int("SESSION_COOKIE_AGE", default=86400)
 SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = env.bool("SESSION_EXPIRE_AT_BROWSER_CLOSE", default=True)
 
 # Internacionalização ---------------------------------------------------------
 LANGUAGE_CODE = "pt-br"
@@ -184,3 +193,7 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": env("DJANGO_LOG_LEVEL", default="INFO")},
 }
+
+# Auditoria: em testes, toda ação da API que declara um evento precisa gravá-lo
+# (amadeus/audit/coverage.py). Em produção fica desligado.
+AUDIT_ENFORCE_COVERAGE = env.bool("AUDIT_ENFORCE_COVERAGE", default=False)

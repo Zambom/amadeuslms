@@ -1,0 +1,24 @@
+{% load static i18n %}
+<div id="session-timeout"
+     data-status-url="{% url 'accounts:session_status' %}"
+     data-renew-url="{% url 'accounts:session_renew' %}"
+     data-login-url="{% url 'accounts:login' %}"
+     data-timeout="{{ session_timeout }}"
+     data-warning="{{ session_warning }}"
+     data-csrf="{{ csrf_token }}">
+  <dialog class="session-dialog" role="alertdialog" aria-modal="true"
+          aria-labelledby="session-timeout-title" aria-describedby="session-timeout-desc">
+    <h2 id="session-timeout-title">{% translate "Sua sessão está prestes a expirar" %}</h2>
+    <p id="session-timeout-desc">
+      {% translate "Por falta de atividade, você será desconectado em" %}
+      <strong data-countdown aria-hidden="true"></strong><span class="visually-hidden" data-countdown-sr></span>.
+    </p>
+    <div class="actions">
+      <button type="button" data-renew autofocus>{% translate "Continuar conectado" %}</button>
+      <form method="post" action="{% url 'accounts:logout' %}" class="inline">{% csrf_token %}
+        <button type="submit" class="secondary">{% translate "Sair" %}</button>
+      </form>
+    </div>
+  </dialog>
+</div>
+<script src="{% static 'js/session-timeout.js' %}" defer></script>

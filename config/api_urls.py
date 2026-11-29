@@ -4,10 +4,12 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from amadeus.accounts.api.views import ObtainTokenView, UserViewSet
+from amadeus.audit.api import ActionLogViewSet
 from amadeus.core.api import SystemConfigView
 
 router = DefaultRouter()
 router.register("users", UserViewSet, basename="user")
+router.register("audit-logs", ActionLogViewSet, basename="audit-log")
 
 app_name = "api"
 urlpatterns = [
